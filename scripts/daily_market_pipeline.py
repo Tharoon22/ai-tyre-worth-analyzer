@@ -71,14 +71,14 @@ def build_store_urls(size_label: str, category: str) -> list[str]:
     raw = size_label.split("(")[0].strip()
 
     if category == "Two-Wheeler":
-        # Parse '90/90-12' -> width='90', aspect='90', rim='12'
         m = re.match(r"(\d+)/(\d+)-(\d+)", raw)
         if m:
             w, ar, rim = m.groups()
+            tw_type = "scooter-tyres" if int(rim) <= 12 else "bike-tyres"
             return [
-                f"https://tyresnmore.com/all/tyre-size/{w}-{ar}-r{rim}.html",
                 f"https://www.tyremarket.com/Search/Two-Wheeler-Tyres/{w}-{ar}-{rim}",
-                f"https://tyres.cardekho.com/new-{w}-mm+{ar}-p+{rim}-inch-tyres",
+                f"https://www.tyreplex.com/{tw_type}/{w}-{ar}-{rim}-size",
+                f"https://tyresnmore.com/all/tyre-size/{w}-{ar}-r{rim}.html",
             ]
 
     if category == "Commercial":
@@ -89,7 +89,6 @@ def build_store_urls(size_label: str, category: str) -> list[str]:
             urls.insert(0, "https://www.tyreplex.com/car-tyres/185-14-size")
         return urls
 
-    # Passenger Car & SUV / MPV
     slug_lower = re.sub(r"[/\s]+", "-", raw.lower())
     slug_upper = re.sub(r"[/\s]+", "-", raw.upper())
     return [
@@ -141,10 +140,7 @@ def scrape_all_stores_with_browser(catalog_items: list) -> dict:
 
 
 def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
-    """
-    Step 2: Strict JSON Gemini analysis verifying scraped store listings
-    across Cars, Two-Wheelers, and Commercial Trucks.
-    """
+    """Step 2: Strict JSON Gemini analysis verifying scraped store listings across all 21 sizes."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         print("[DIAG] GEMINI_API_KEY is missing!")
@@ -158,7 +154,7 @@ def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
     prompt = (
         "You are an Indian automotive tyre market analyst. Review all 21 Indian tyre sizes below.\n"
         "- If 'scraped_listings' is non-empty, extract the realistic median SINGLE-TYRE INR retail replacement price "
-        "across mainstream Indian brands (MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS, JK). "
+        "across mainstream Indian brands (MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS, JK, Eurogrip). "
         "IMPORTANT: If a commercial listing quotes '/pair', divide by 2 for single-tyre price; ignore Run-Flat outliers or tubes. "
         "Set source to 'AI_Verified_Web'.\n"
         "- Only if 'scraped_listings' is empty, provide a realistic current Indian retail single-tyre INR replacement price "
@@ -205,8 +201,11 @@ def run():
         ai_val = entry.get("price") if isinstance(entry, dict) else None
         ai_src = entry.get("source", "AI_Model_Estimate") if isinstance(entry, dict) else "AI_Model_Estimate"
 
-        # Guardrail: accept only values within ±35% of baseline MRP
-        if isinstance(ai_val, (int, float)) and (base_mrp * 0.65 <= ai_val <= base_mrp * 1.35):
+        # Category-aware sanity guardrail (Two-wheelers have higher % variance due to fitment fees)
+        low_mult = 0.55 if cat == "Two-Wheeler" else 0.65
+        high_mult = 1.65 if cat == "Two-Wheeler" else 1.35
+
+        if isinstance(ai_val, (int, float)) and (base_mrp * low_mult <= ai_val <= base_mrp * high_mult):
             today_mrp = round(float(ai_val), 0)
             source = ai_src if ai_src in ("AI_Verified_Web", "AI_Model_Estimate") else "AI_Model_Estimate"
         else:
