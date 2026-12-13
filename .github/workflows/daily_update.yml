@@ -1,0 +1,27 @@
+name: Daily AI Tyre Market Update
+
+on:
+  schedule:
+    - cron: "30 20 * * *"   # Auto-runs daily at 2:00 AM IST
+  workflow_dispatch:        # Lets you run it manually right now
+
+permissions:
+  contents: write
+
+jobs:
+  update-market:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python scripts/daily_market_pipeline.py
+      - name: Save updated CSVs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/price_history.csv data/live_market_data.csv
+          git diff --staged --quiet || git commit -m "chore: daily market sync $(date -u +'%Y-%m-%d')"
+          git push
