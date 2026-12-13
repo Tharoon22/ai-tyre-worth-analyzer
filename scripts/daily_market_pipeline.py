@@ -1,15 +1,16 @@
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote_plus
 
 import numpy as np
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from google import genai
-from google.genai import types
 
 DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)
@@ -40,7 +41,10 @@ CATALOG = [
     ("295/80 R22.5 (Highway Radial Bus)",  "Commercial",    26500, 15.5, 1.6, 56.0, "Yes"),
 ]
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; TyreWorthBot/1.0)"}
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept-Language": "en-IN,en;q=0.9",
+}
 
 
 def fetch_rss4_and_scrap_rate():
@@ -61,55 +65,78 @@ def fetch_rss4_and_scrap_rate():
     return baseline_rss4, baseline_scrap
 
 
-def research_indian_tyre_mrps(catalog_items) -> dict:
-    """Uses Gemini + Google Search grounding to research current Indian retail single-tyre MRPs."""
+def scrape_raw_market_snippets(size_label: str) -> list[str]:
+    """Politely fetches public search snippets containing INR tyre prices for a given size."""
+    raw_size = size_label.split("(")[0].strip()
+    query = quote_plus(f"{raw_size} tubeless tyre price India Rs")
+    snippets = []
+    try:
+        url = f"https://html.duckduckgo.com/html/?q={query}"
+        resp = requests.get(url, headers=HEADERS, timeout=12)
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "html.parser")
+            for res in soup.select(".result__snippet")[:8]:
+                txt = res.get_text(" ", strip=True)
+                if re.search(r"(?:₹|Rs\.?|INR)\s*[\d,]{3,6}", txt, re.IGNORECASE):
+                    snippets.append(txt)
+    except Exception as e:
+        print(f"[WARN] Web snippet fetch skipped for {raw_size}: {e}")
+    return snippets
+
+
+def analyze_market_with_gemini(scraped_bundle: dict) -> dict:
+    """Uses free-tier gemini-3.8-flash to extract clean unit INR prices from scraped snippets."""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        print("[WARN] GEMINI_API_KEY not found, using baseline MRPs.")
+        print("[WARN] GEMINI_API_KEY secret missing.")
         return {}
 
-    sizes_list = [item[0] for item in catalog_items]
     prompt = (
-        "Search current Indian retail replacement prices (in INR, single tubeless tyre, mainstream brands like MRF/Apollo/CEAT) "
-        "for each of these tyre sizes in India right now:\n"
-        + "\n".join(f"- {s}" for s in sizes_list)
-        + "\n\nReturn ONLY a valid JSON object mapping each exact size string above to an integer INR price "
-          "(for example: {\"195/55 R16 (Premium Hatch / i20)\": 6900}). No extra text or markdown."
+        "You are an Indian automotive tyre market analyst. Below are live web search snippets for Indian tyre sizes.\n"
+        "For each tyre size, extract the realistic single-tyre retail replacement price in INR (ignore tubes, rims, "
+        "or divide by 2/4 if a snippet quotes a pair or set of 4). If snippets for a size have no clear price, omit that key.\n"
+        "Return ONLY a valid JSON object mapping the exact tyre size key to an integer INR price.\n\n"
+        f"SCRAPED DATA:\n{json.dumps(scraped_bundle, indent=2)}"
     )
 
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.8-flash",
             contents=prompt,
-            config=types.GenerateContentConfig(
-                tools=[types.Tool(google_search=types.GoogleSearch())],
-                temperature=0.2,
-            ),
         )
         raw_text = response.text or ""
         json_match = re.search(r"\{.*\}", raw_text, re.DOTALL)
         if json_match:
             parsed = json.loads(json_match.group(0))
-            print(f"[OK] Gemini AI researched {len(parsed)} live Indian tyre MRPs.")
+            print(f"[OK] Gemini 3.8 Flash analyzed {len(parsed)} live market prices.")
             return parsed
     except Exception as e:
-        print(f"[WARN] AI market research fallback triggered: {e}")
+        print(f"[WARN] Gemini analysis fallback: {e}")
     return {}
 
 
 def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
-    ai_mrps = research_indian_tyre_mrps(CATALOG)
+
+    # Collect raw web price snippets politely
+    scraped_bundle = {}
+    for size, *_ in CATALOG:
+        snips = scrape_raw_market_snippets(size)
+        if snips:
+            scraped_bundle[size] = snips
+        time.sleep(0.6)
+
+    ai_mrps = analyze_market_with_gemini(scraped_bundle) if scraped_bundle else {}
 
     rows = []
     for size, cat, base_mrp, oem_mm, legal_mm, weight_kg, retread in CATALOG:
         ai_val = ai_mrps.get(size)
-        # Guardrail: accept AI price only if within ±35% of baseline MRP to block outlier hallucinations
+        # Guardrail: accept AI price only within ±35% of baseline MRP
         if isinstance(ai_val, (int, float)) and (base_mrp * 0.65 <= ai_val <= base_mrp * 1.35):
             today_mrp = round(float(ai_val), 0)
-            source = "AI_Web_Research"
+            source = "AI_Market_Analysis"
         else:
             today_mrp = float(base_mrp)
             source = "Catalog_Baseline"
