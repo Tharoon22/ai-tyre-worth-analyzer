@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -11,6 +10,7 @@ import requests
 from bs4 import BeautifulSoup
 from google import genai
 from google.genai import types
+from playwright.sync_api import sync_playwright
 
 DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)
@@ -43,7 +43,6 @@ CATALOG = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-IN,en;q=0.9",
 }
 
@@ -66,39 +65,72 @@ def fetch_rss4_and_scrap_rate():
     return baseline_rss4, baseline_scrap
 
 
-def scrape_store_listings(size_label: str) -> list[str]:
-    """Step 1: Collects live Indian retail price lines from TyresNmore and Tyremarket."""
-    raw = size_label.split("(")[0].strip().lower()
-    slug = re.sub(r"[/\s]+", "-", raw)
-    urls = [
-        f"https://tyresnmore.com/all/tyre-size/{slug}.html",
-        f"https://www.tyremarket.com/Search/{slug}-tyres",
+def build_store_urls(size_label: str, category: str) -> list[str]:
+    """Builds exact product listing URLs on Indian retail tyre portals."""
+    raw = size_label.split("(")[0].strip()
+    slug_lower = re.sub(r"[/\s]+", "-", raw.lower())
+    slug_upper = re.sub(r"[/\s]+", "-", raw.upper())
+
+    if category == "Two-Wheeler":
+        return [
+            f"https://tyresnmore.com/all/tyre-size/{slug_lower}.html",
+            f"https://www.tyremarket.com/Search/Bike-Tyres/{slug_upper}",
+        ]
+    return [
+        f"https://tyresnmore.com/all/tyre-size/{slug_lower}.html",
+        f"https://www.tyremarket.com/Search/Car-Tyres/{slug_upper}",
     ]
-    listings = []
-    for url in urls:
-        if len(listings) >= 8:
-            break
-        try:
-            resp = requests.get(url, headers=HEADERS, timeout=10)
-            if resp.status_code == 200:
-                soup = BeautifulSoup(resp.text, "html.parser")
-                lines = [ln.strip() for ln in soup.get_text("\n", strip=True).split("\n") if ln.strip()]
-                for i, line in enumerate(lines):
-                    if re.search(r"(?:₹|Rs\.?)\s*[\d,]{3,6}", line):
-                        snippet = " | ".join(lines[max(0, i - 1): min(len(lines), i + 2)])[:140]
-                        if snippet not in listings:
-                            listings.append(snippet)
-                    if len(listings) >= 8:
-                        break
-        except Exception:
-            continue
-    return listings
+
+
+def scrape_all_stores_with_browser(catalog_items: list) -> dict:
+    """Step 1: Uses headless Chromium to render Indian retail store pages and extract real ₹ listings."""
+    scraped_bundle = {}
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=HEADERS["User-Agent"],
+            locale="en-IN",
+            viewport={"width": 1280, "height": 800},
+        )
+        page = context.new_page()
+
+        for size, cat, *_ in catalog_items:
+            if cat == "Commercial":
+                continue  # Heavy truck tyres are rarely sold on passenger portals
+
+            snippets = []
+            for url in build_store_urls(size, cat):
+                if len(snippets) >= 8:
+                    break
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                    page.wait_for_timeout(1800)  # Let JS price cards render
+                    body_text = page.inner_text("body")
+                    lines = [ln.strip() for ln in body_text.split("\n") if ln.strip()]
+                    for i, line in enumerate(lines):
+                        if re.search(r"₹\s*[\d,]{3,6}", line):
+                            card = " | ".join(lines[max(0, i - 2): min(len(lines), i + 2)])[:150]
+                            if card not in snippets and "OFF" not in card:
+                                snippets.append(card)
+                        if len(snippets) >= 8:
+                            break
+                except Exception:
+                    continue
+
+            if snippets:
+                scraped_bundle[size] = snippets
+                print(f"[DIAG] Scraped {len(snippets)} live listings for {size}")
+
+        browser.close()
+
+    return scraped_bundle
 
 
 def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
     """
-    Step 2: Uses strict JSON mode to verify scraped retail prices and estimate any unscraped sizes.
-    Returns: { size_label: {"price": int, "source": "AI_Verified_Web" | "AI_Model_Estimate"} }
+    Step 2: Strict JSON Gemini analysis verifying scraped store listings
+    and estimating any remaining commercial sizes.
     """
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -112,11 +144,12 @@ def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
 
     prompt = (
         "You are an Indian automotive tyre market analyst. Review the 21 Indian tyre sizes below.\n"
-        "- If 'scraped_listings' is non-empty, extract the median single-tyre INR retail price across mainstream brands "
-        "(MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS), ignoring Run-Flat outliers or tubes, and set source to 'AI_Verified_Web'.\n"
+        "- If 'scraped_listings' has live store prices, compute the median single-tyre INR retail price across "
+        "mainstream brands (MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS, JK), ignoring Run-Flat (RFT) outliers "
+        "or promo discounts, and set source to 'AI_Verified_Web'.\n"
         "- If 'scraped_listings' is empty, provide a realistic current Indian retail single-tyre INR replacement price "
         "and set source to 'AI_Model_Estimate'.\n\n"
-        "Return a JSON object where each key is the exact 'size' string and its value is {\"price\": <int>, \"source\": <str>}.\n\n"
+        "Return a JSON object mapping each exact 'size' string to {\"price\": <int>, \"source\": <str>}.\n\n"
         f"INPUT:\n{json.dumps(size_info, indent=2)}"
     )
 
@@ -133,7 +166,7 @@ def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
             )
             parsed = json.loads(response.text or "{}")
             if isinstance(parsed, dict) and len(parsed) > 0:
-                print(f"[DIAG] {model_name} returned {len(parsed)} verified JSON entries.")
+                print(f"[DIAG] {model_name} verified {len(parsed)} sizes.")
                 return parsed
         except Exception as e:
             print(f"[DIAG] {model_name} error: {e}")
@@ -145,15 +178,9 @@ def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
 
-    # Step 1: Scrape live Indian retail store listings
-    scraped_bundle = {}
-    for size, *_ in CATALOG:
-        hits = scrape_store_listings(size)
-        if hits:
-            scraped_bundle[size] = hits
-        time.sleep(0.3)
-
-    print(f"[DIAG] Scraped live store listings for {len(scraped_bundle)}/{len(CATALOG)} sizes.")
+    # Step 1: Headless browser scrape of real Indian tyre store pages
+    scraped_bundle = scrape_all_stores_with_browser(CATALOG)
+    print(f"[DIAG] Total sizes with live web listings: {len(scraped_bundle)}/{len(CATALOG)}")
 
     # Step 2: AI verification with strict JSON output
     ai_results = verify_prices_with_gemini(scraped_bundle, CATALOG)
