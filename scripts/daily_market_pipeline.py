@@ -10,6 +10,7 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from google import genai
+from google.genai import types
 
 DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)
@@ -42,6 +43,7 @@ CATALOG = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-IN,en;q=0.9",
 }
 
@@ -64,110 +66,108 @@ def fetch_rss4_and_scrap_rate():
     return baseline_rss4, baseline_scrap
 
 
-def size_to_store_slug(size_label: str) -> str:
-    """Converts '195/55 R16 (Premium Hatch / i20)' -> '195-55-r16'."""
+def scrape_store_listings(size_label: str) -> list[str]:
+    """Step 1: Collects live Indian retail price lines from TyresNmore and Tyremarket."""
     raw = size_label.split("(")[0].strip().lower()
     slug = re.sub(r"[/\s]+", "-", raw)
-    return slug
-
-
-def scrape_indian_tyre_store(size_label: str) -> list[str]:
-    """Step 1: Collects actual retail brand + price lines from TyresNmore size pages."""
-    slug = size_to_store_slug(size_label)
-    url = f"https://tyresnmore.com/all/tyre-size/{slug}.html"
+    urls = [
+        f"https://tyresnmore.com/all/tyre-size/{slug}.html",
+        f"https://www.tyremarket.com/Search/{slug}-tyres",
+    ]
     listings = []
-    try:
-        resp = requests.get(url, headers=HEADERS, timeout=12)
-        if resp.status_code == 200:
-            soup = BeautifulSoup(resp.text, "html.parser")
-            page_text = soup.get_text("\n", strip=True)
-            lines = [ln.strip() for ln in page_text.split("\n") if ln.strip()]
-            for i, line in enumerate(lines):
-                if re.search(r"₹\s*[\d,]{3,6}", line):
-                    context = " | ".join(lines[max(0, i - 2): min(len(lines), i + 2)])
-                    if context not in listings:
-                        listings.append(context)
-                if len(listings) >= 12:
-                    break
-    except Exception as e:
-        print(f"[DIAG] Store fetch skipped for {slug}: {e}")
+    for url in urls:
+        if len(listings) >= 8:
+            break
+        try:
+            resp = requests.get(url, headers=HEADERS, timeout=10)
+            if resp.status_code == 200:
+                soup = BeautifulSoup(resp.text, "html.parser")
+                lines = [ln.strip() for ln in soup.get_text("\n", strip=True).split("\n") if ln.strip()]
+                for i, line in enumerate(lines):
+                    if re.search(r"(?:₹|Rs\.?)\s*[\d,]{3,6}", line):
+                        snippet = " | ".join(lines[max(0, i - 1): min(len(lines), i + 2)])[:140]
+                        if snippet not in listings:
+                            listings.append(snippet)
+                    if len(listings) >= 8:
+                        break
+        except Exception:
+            continue
     return listings
 
 
-def verify_and_analyze_with_gemini(scraped_data: dict, all_sizes: list[str]) -> tuple[dict, dict]:
+def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
     """
-    Step 2: Gemini verifies scraped retail listings (filtering outliers/run-flats/tubes)
-    and provides fallback market estimates only for unscraped commercial sizes.
+    Step 2: Uses strict JSON mode to verify scraped retail prices and estimate any unscraped sizes.
+    Returns: { size_label: {"price": int, "source": "AI_Verified_Web" | "AI_Model_Estimate"} }
     """
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        print("[DIAG] GEMINI_API_KEY missing.")
-        return {}, {}
+        print("[DIAG] GEMINI_API_KEY is missing!")
+        return {}
 
-    unscraped_sizes = [s for s in all_sizes if s not in scraped_data]
+    size_info = [
+        {"size": s, "baseline_mrp": mrp, "scraped_listings": scraped_data.get(s, [])}
+        for s, _, mrp, *_ in catalog_items
+    ]
 
     prompt = (
-        "You are an Indian automotive tyre pricing analyst performing two-step verification.\n\n"
-        "TASK 1 (web_verified): Below are real retail listings scraped today from an Indian tyre store. "
-        "For each size, compute the median single-tyre INR retail price across mainstream brands "
-        "(MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS), ignoring Run-Flat (RFT) outliers, tubes, or discounts.\n\n"
-        "TASK 2 (model_estimated): For any remaining commercial/niche sizes not listed online, "
-        "provide a realistic current Indian retail single-tyre INR replacement price.\n\n"
-        "Return ONLY raw JSON with two keys: 'web_verified' and 'model_estimated', each mapping exact size strings to integer INR prices.\n\n"
-        f"SCRAPED STORE LISTINGS:\n{json.dumps(scraped_data, indent=2)}\n\n"
-        f"UNSCRAPED SIZES:\n{json.dumps(unscraped_sizes, indent=2)}"
+        "You are an Indian automotive tyre market analyst. Review the 21 Indian tyre sizes below.\n"
+        "- If 'scraped_listings' is non-empty, extract the median single-tyre INR retail price across mainstream brands "
+        "(MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS), ignoring Run-Flat outliers or tubes, and set source to 'AI_Verified_Web'.\n"
+        "- If 'scraped_listings' is empty, provide a realistic current Indian retail single-tyre INR replacement price "
+        "and set source to 'AI_Model_Estimate'.\n\n"
+        "Return a JSON object where each key is the exact 'size' string and its value is {\"price\": <int>, \"source\": <str>}.\n\n"
+        f"INPUT:\n{json.dumps(size_info, indent=2)}"
     )
 
-    try:
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=prompt,
-        )
-        raw_text = response.text or ""
-        json_match = re.search(r"\{.*\}", raw_text, re.DOTALL)
-        if json_match:
-            parsed = json.loads(json_match.group(0))
-            web_v = parsed.get("web_verified", {})
-            mod_e = parsed.get("model_estimated", {})
-            print(f"[DIAG] Gemini verified {len(web_v)} web prices + {len(mod_e)} model estimates.")
-            return web_v, mod_e
-    except Exception as e:
-        print(f"[DIAG] Gemini verification error: {e}")
+    client = genai.Client(api_key=api_key)
+    for model_name in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.2,
+                ),
+            )
+            parsed = json.loads(response.text or "{}")
+            if isinstance(parsed, dict) and len(parsed) > 0:
+                print(f"[DIAG] {model_name} returned {len(parsed)} verified JSON entries.")
+                return parsed
+        except Exception as e:
+            print(f"[DIAG] {model_name} error: {e}")
 
-    return {}, {}
+    return {}
 
 
 def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
 
-    # Step 1: Scrape live Indian retail store pages
+    # Step 1: Scrape live Indian retail store listings
     scraped_bundle = {}
     for size, *_ in CATALOG:
-        hits = scrape_indian_tyre_store(size)
+        hits = scrape_store_listings(size)
         if hits:
             scraped_bundle[size] = hits
-        time.sleep(0.4)
+        time.sleep(0.3)
 
-    print(f"[DIAG] Scraped real store listings for {len(scraped_bundle)}/{len(CATALOG)} sizes.")
+    print(f"[DIAG] Scraped live store listings for {len(scraped_bundle)}/{len(CATALOG)} sizes.")
 
-    # Step 2: AI verification & outlier filtering
-    all_sizes = [item[0] for item in CATALOG]
-    web_verified_mrps, model_est_mrps = verify_and_analyze_with_gemini(scraped_bundle, all_sizes)
+    # Step 2: AI verification with strict JSON output
+    ai_results = verify_prices_with_gemini(scraped_bundle, CATALOG)
 
     rows = []
     for size, cat, base_mrp, oem_mm, legal_mm, weight_kg, retread in CATALOG:
-        w_val = web_verified_mrps.get(size)
-        m_val = model_est_mrps.get(size)
+        entry = ai_results.get(size, {})
+        ai_val = entry.get("price") if isinstance(entry, dict) else None
+        ai_src = entry.get("source", "AI_Model_Estimate") if isinstance(entry, dict) else "AI_Model_Estimate"
 
         # Guardrail: accept only values within ±35% of baseline MRP
-        if isinstance(w_val, (int, float)) and (base_mrp * 0.65 <= w_val <= base_mrp * 1.35):
-            today_mrp = round(float(w_val), 0)
-            source = "AI_Verified_Web"
-        elif isinstance(m_val, (int, float)) and (base_mrp * 0.65 <= m_val <= base_mrp * 1.35):
-            today_mrp = round(float(m_val), 0)
-            source = "AI_Model_Estimate"
+        if isinstance(ai_val, (int, float)) and (base_mrp * 0.65 <= ai_val <= base_mrp * 1.35):
+            today_mrp = round(float(ai_val), 0)
+            source = ai_src if ai_src in ("AI_Verified_Web", "AI_Model_Estimate") else "AI_Model_Estimate"
         else:
             today_mrp = float(base_mrp)
             source = "Catalog_Baseline"
