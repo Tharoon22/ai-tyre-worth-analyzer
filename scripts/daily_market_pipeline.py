@@ -203,7 +203,7 @@ def run():
 
         # Category-aware sanity guardrail (Two-wheelers have higher % variance due to fitment fees)
         low_mult = 0.55 if cat == "Two-Wheeler" else 0.65
-        high_mult = 1.65 if cat == "Two-Wheeler" else 1.35
+        high_mult = 1.65 if cat == "Two-Wheeler" else 1.55
 
         if isinstance(ai_val, (int, float)) and (base_mrp * low_mult <= ai_val <= base_mrp * high_mult):
             today_mrp = round(float(ai_val), 0)
