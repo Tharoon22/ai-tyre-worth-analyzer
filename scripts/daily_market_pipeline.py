@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,7 +10,6 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from google import genai
-from google.genai import types
 
 DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)
@@ -40,7 +40,10 @@ CATALOG = [
     ("295/80 R22.5 (Highway Radial Bus)",  "Commercial",    26500, 15.5, 1.6, 56.0, "Yes"),
 ]
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; TyreWorthBot/1.0)"}
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept-Language": "en-IN,en;q=0.9",
+}
 
 
 def fetch_rss4_and_scrap_rate():
@@ -61,73 +64,110 @@ def fetch_rss4_and_scrap_rate():
     return baseline_rss4, baseline_scrap
 
 
-def research_live_mrps_with_google_search(catalog_items) -> tuple[dict, str]:
-    """Uses free-tier gemini-2.5-flash-lite with Google Search grounding for live Indian MRPs."""
+def size_to_store_slug(size_label: str) -> str:
+    """Converts '195/55 R16 (Premium Hatch / i20)' -> '195-55-r16'."""
+    raw = size_label.split("(")[0].strip().lower()
+    slug = re.sub(r"[/\s]+", "-", raw)
+    return slug
+
+
+def scrape_indian_tyre_store(size_label: str) -> list[str]:
+    """Step 1: Collects actual retail brand + price lines from TyresNmore size pages."""
+    slug = size_to_store_slug(size_label)
+    url = f"https://tyresnmore.com/all/tyre-size/{slug}.html"
+    listings = []
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=12)
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "html.parser")
+            page_text = soup.get_text("\n", strip=True)
+            lines = [ln.strip() for ln in page_text.split("\n") if ln.strip()]
+            for i, line in enumerate(lines):
+                if re.search(r"₹\s*[\d,]{3,6}", line):
+                    context = " | ".join(lines[max(0, i - 2): min(len(lines), i + 2)])
+                    if context not in listings:
+                        listings.append(context)
+                if len(listings) >= 12:
+                    break
+    except Exception as e:
+        print(f"[DIAG] Store fetch skipped for {slug}: {e}")
+    return listings
+
+
+def verify_and_analyze_with_gemini(scraped_data: dict, all_sizes: list[str]) -> tuple[dict, dict]:
+    """
+    Step 2: Gemini verifies scraped retail listings (filtering outliers/run-flats/tubes)
+    and provides fallback market estimates only for unscraped commercial sizes.
+    """
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        print("[DIAG] GEMINI_API_KEY is empty! Check Settings -> Secrets -> Actions.")
-        return {}, "Catalog_Baseline"
+        print("[DIAG] GEMINI_API_KEY missing.")
+        return {}, {}
 
-    sizes_list = [item[0] for item in catalog_items]
+    unscraped_sizes = [s for s in all_sizes if s not in scraped_data]
+
     prompt = (
-        "Use Google Search to check current Indian retail replacement prices (in INR, single tubeless tyre, "
-        "mainstream brands like MRF, Apollo, CEAT) for each of these tyre sizes in India:\n"
-        + "\n".join(f"- {s}" for s in sizes_list)
-        + "\n\nReturn ONLY a raw JSON object mapping each exact size string above to an integer INR price "
-          "(example: {\"195/55 R16 (Premium Hatch / i20)\": 6950}). Do not include markdown fences or extra text."
+        "You are an Indian automotive tyre pricing analyst performing two-step verification.\n\n"
+        "TASK 1 (web_verified): Below are real retail listings scraped today from an Indian tyre store. "
+        "For each size, compute the median single-tyre INR retail price across mainstream brands "
+        "(MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS), ignoring Run-Flat (RFT) outliers, tubes, or discounts.\n\n"
+        "TASK 2 (model_estimated): For any remaining commercial/niche sizes not listed online, "
+        "provide a realistic current Indian retail single-tyre INR replacement price.\n\n"
+        "Return ONLY raw JSON with two keys: 'web_verified' and 'model_estimated', each mapping exact size strings to integer INR prices.\n\n"
+        f"SCRAPED STORE LISTINGS:\n{json.dumps(scraped_data, indent=2)}\n\n"
+        f"UNSCRAPED SIZES:\n{json.dumps(unscraped_sizes, indent=2)}"
     )
 
-    client = genai.Client(api_key=api_key)
-
-    # Attempt 1: Gemini 2.5 Flash-Lite with live Google Search grounding (free tier supported)
     try:
-        response = client.models.generate_content(
-            model="gemini-2.5-flash-lite",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                tools=[types.Tool(google_search=types.GoogleSearch())],
-                temperature=0.2,
-            ),
-        )
-        raw_text = response.text or ""
-        json_match = re.search(r"\{.*\}", raw_text, re.DOTALL)
-        if json_match:
-            parsed = json.loads(json_match.group(0))
-            print(f"[DIAG] Google Search Grounding succeeded: {len(parsed)} prices parsed.")
-            return parsed, "AI_Google_Search"
-        print(f"[DIAG] Grounded response lacked JSON: {raw_text[:200]}")
-    except Exception as e:
-        print(f"[DIAG] Google Search Grounding error: {e}")
-
-    # Attempt 2: Fallback to Gemini 3.8 Flash without search tool
-    try:
+        client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
             model="gemini-3.8-flash",
-            contents=prompt.replace("Use Google Search to check", "Provide realistic"),
+            contents=prompt,
         )
         raw_text = response.text or ""
         json_match = re.search(r"\{.*\}", raw_text, re.DOTALL)
         if json_match:
             parsed = json.loads(json_match.group(0))
-            print(f"[DIAG] Gemini 3.8 Flash fallback succeeded: {len(parsed)} prices parsed.")
-            return parsed, "AI_Model_Estimate"
+            web_v = parsed.get("web_verified", {})
+            mod_e = parsed.get("model_estimated", {})
+            print(f"[DIAG] Gemini verified {len(web_v)} web prices + {len(mod_e)} model estimates.")
+            return web_v, mod_e
     except Exception as e:
-        print(f"[DIAG] Gemini 3.8 Flash error: {e}")
+        print(f"[DIAG] Gemini verification error: {e}")
 
-    return {}, "Catalog_Baseline"
+    return {}, {}
 
 
 def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
-    ai_mrps, ai_label = research_live_mrps_with_google_search(CATALOG)
+
+    # Step 1: Scrape live Indian retail store pages
+    scraped_bundle = {}
+    for size, *_ in CATALOG:
+        hits = scrape_indian_tyre_store(size)
+        if hits:
+            scraped_bundle[size] = hits
+        time.sleep(0.4)
+
+    print(f"[DIAG] Scraped real store listings for {len(scraped_bundle)}/{len(CATALOG)} sizes.")
+
+    # Step 2: AI verification & outlier filtering
+    all_sizes = [item[0] for item in CATALOG]
+    web_verified_mrps, model_est_mrps = verify_and_analyze_with_gemini(scraped_bundle, all_sizes)
 
     rows = []
     for size, cat, base_mrp, oem_mm, legal_mm, weight_kg, retread in CATALOG:
-        ai_val = ai_mrps.get(size)
-        if isinstance(ai_val, (int, float)) and (base_mrp * 0.65 <= ai_val <= base_mrp * 1.35):
-            today_mrp = round(float(ai_val), 0)
-            source = ai_label
+        w_val = web_verified_mrps.get(size)
+        m_val = model_est_mrps.get(size)
+
+        # Guardrail: accept only values within ±35% of baseline MRP
+        if isinstance(w_val, (int, float)) and (base_mrp * 0.65 <= w_val <= base_mrp * 1.35):
+            today_mrp = round(float(w_val), 0)
+            source = "AI_Verified_Web"
+        elif isinstance(m_val, (int, float)) and (base_mrp * 0.65 <= m_val <= base_mrp * 1.35):
+            today_mrp = round(float(m_val), 0)
+            source = "AI_Model_Estimate"
         else:
             today_mrp = float(base_mrp)
             source = "Catalog_Baseline"
