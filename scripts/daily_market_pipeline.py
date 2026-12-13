@@ -3,6 +3,7 @@ import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote_plus
 
 import numpy as np
 import pandas as pd
@@ -66,16 +67,31 @@ def fetch_rss4_and_scrap_rate():
 
 
 def build_store_urls(size_label: str, category: str) -> list[str]:
-    """Builds exact product listing URLs on Indian retail tyre portals."""
+    """Builds exact product listing URLs across Car, Two-Wheeler, and Commercial portals."""
     raw = size_label.split("(")[0].strip()
-    slug_lower = re.sub(r"[/\s]+", "-", raw.lower())
-    slug_upper = re.sub(r"[/\s]+", "-", raw.upper())
 
     if category == "Two-Wheeler":
-        return [
-            f"https://tyresnmore.com/all/tyre-size/{slug_lower}.html",
-            f"https://www.tyremarket.com/Search/Bike-Tyres/{slug_upper}",
-        ]
+        # Parse '90/90-12' -> width='90', aspect='90', rim='12'
+        m = re.match(r"(\d+)/(\d+)-(\d+)", raw)
+        if m:
+            w, ar, rim = m.groups()
+            return [
+                f"https://tyresnmore.com/all/tyre-size/{w}-{ar}-r{rim}.html",
+                f"https://www.tyremarket.com/Search/Two-Wheeler-Tyres/{w}-{ar}-{rim}",
+                f"https://tyres.cardekho.com/new-{w}-mm+{ar}-p+{rim}-inch-tyres",
+            ]
+
+    if category == "Commercial":
+        clean_comm = raw.replace("LT", "").strip()
+        q = quote_plus(f"{clean_comm} tyre")
+        urls = [f"https://dir.indiamart.com/search.mp?ss={q}"]
+        if "185" in clean_comm:
+            urls.insert(0, "https://www.tyreplex.com/car-tyres/185-14-size")
+        return urls
+
+    # Passenger Car & SUV / MPV
+    slug_lower = re.sub(r"[/\s]+", "-", raw.lower())
+    slug_upper = re.sub(r"[/\s]+", "-", raw.upper())
     return [
         f"https://tyresnmore.com/all/tyre-size/{slug_lower}.html",
         f"https://www.tyremarket.com/Search/Car-Tyres/{slug_upper}",
@@ -83,7 +99,7 @@ def build_store_urls(size_label: str, category: str) -> list[str]:
 
 
 def scrape_all_stores_with_browser(catalog_items: list) -> dict:
-    """Step 1: Uses headless Chromium to render Indian retail store pages and extract real ₹ listings."""
+    """Step 1: Uses headless Chromium to render Indian retail store pages for ALL 21 sizes."""
     scraped_bundle = {}
 
     with sync_playwright() as p:
@@ -96,21 +112,18 @@ def scrape_all_stores_with_browser(catalog_items: list) -> dict:
         page = context.new_page()
 
         for size, cat, *_ in catalog_items:
-            if cat == "Commercial":
-                continue  # Heavy truck tyres are rarely sold on passenger portals
-
             snippets = []
             for url in build_store_urls(size, cat):
                 if len(snippets) >= 8:
                     break
                 try:
                     page.goto(url, wait_until="domcontentloaded", timeout=15000)
-                    page.wait_for_timeout(1800)  # Let JS price cards render
+                    page.wait_for_timeout(1800)
                     body_text = page.inner_text("body")
                     lines = [ln.strip() for ln in body_text.split("\n") if ln.strip()]
                     for i, line in enumerate(lines):
-                        if re.search(r"₹\s*[\d,]{3,6}", line):
-                            card = " | ".join(lines[max(0, i - 2): min(len(lines), i + 2)])[:150]
+                        if re.search(r"(?:₹|Rs\.?)\s*[\d,]{3,6}", line):
+                            card = " | ".join(lines[max(0, i - 2): min(len(lines), i + 2)])[:160]
                             if card not in snippets and "OFF" not in card:
                                 snippets.append(card)
                         if len(snippets) >= 8:
@@ -130,7 +143,7 @@ def scrape_all_stores_with_browser(catalog_items: list) -> dict:
 def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
     """
     Step 2: Strict JSON Gemini analysis verifying scraped store listings
-    and estimating any remaining commercial sizes.
+    across Cars, Two-Wheelers, and Commercial Trucks.
     """
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -138,16 +151,17 @@ def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
         return {}
 
     size_info = [
-        {"size": s, "baseline_mrp": mrp, "scraped_listings": scraped_data.get(s, [])}
-        for s, _, mrp, *_ in catalog_items
+        {"size": s, "category": cat, "baseline_mrp": mrp, "scraped_listings": scraped_data.get(s, [])}
+        for s, cat, mrp, *_ in catalog_items
     ]
 
     prompt = (
-        "You are an Indian automotive tyre market analyst. Review the 21 Indian tyre sizes below.\n"
-        "- If 'scraped_listings' has live store prices, compute the median single-tyre INR retail price across "
-        "mainstream brands (MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS, JK), ignoring Run-Flat (RFT) outliers "
-        "or promo discounts, and set source to 'AI_Verified_Web'.\n"
-        "- If 'scraped_listings' is empty, provide a realistic current Indian retail single-tyre INR replacement price "
+        "You are an Indian automotive tyre market analyst. Review all 21 Indian tyre sizes below.\n"
+        "- If 'scraped_listings' is non-empty, extract the realistic median SINGLE-TYRE INR retail replacement price "
+        "across mainstream Indian brands (MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS, JK). "
+        "IMPORTANT: If a commercial listing quotes '/pair', divide by 2 for single-tyre price; ignore Run-Flat outliers or tubes. "
+        "Set source to 'AI_Verified_Web'.\n"
+        "- Only if 'scraped_listings' is empty, provide a realistic current Indian retail single-tyre INR replacement price "
         "and set source to 'AI_Model_Estimate'.\n\n"
         "Return a JSON object mapping each exact 'size' string to {\"price\": <int>, \"source\": <str>}.\n\n"
         f"INPUT:\n{json.dumps(size_info, indent=2)}"
@@ -178,7 +192,7 @@ def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
 
-    # Step 1: Headless browser scrape of real Indian tyre store pages
+    # Step 1: Headless browser scrape across Cars, Two-Wheelers & Commercial portals
     scraped_bundle = scrape_all_stores_with_browser(CATALOG)
     print(f"[DIAG] Total sizes with live web listings: {len(scraped_bundle)}/{len(CATALOG)}")
 
