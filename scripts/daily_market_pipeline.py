@@ -47,6 +47,8 @@ HEADERS = {
     "Accept-Language": "en-IN,en;q=0.9",
 }
 
+NOISE_KEYWORDS = ("retread", "remould", "second hand", "used", "scrap", "tube only", "OFF")
+
 
 def fetch_rss4_and_scrap_rate():
     """Fetches live Indian RSS4 natural rubber rate to scale scrap-rubber payout."""
@@ -83,8 +85,12 @@ def build_store_urls(size_label: str, category: str) -> list[str]:
 
     if category == "Commercial":
         clean_comm = raw.replace("LT", "").strip()
-        q = quote_plus(f"{clean_comm} tyre")
-        urls = [f"https://dir.indiamart.com/search.mp?ss={q}"]
+        comm_slug = re.sub(r"[/\s]+", "-", clean_comm.lower()).replace("-r", "-")
+        q = quote_plus(f"new {clean_comm} truck tyre")
+        urls = [
+            f"https://www.tyreplex.com/truck-tyres/{comm_slug}-size",
+            f"https://dir.indiamart.com/search.mp?ss={q}",
+        ]
         if "185" in clean_comm:
             urls.insert(0, "https://www.tyreplex.com/car-tyres/185-14-size")
         return urls
@@ -123,7 +129,8 @@ def scrape_all_stores_with_browser(catalog_items: list) -> dict:
                     for i, line in enumerate(lines):
                         if re.search(r"(?:₹|Rs\.?)\s*[\d,]{3,6}", line):
                             card = " | ".join(lines[max(0, i - 2): min(len(lines), i + 2)])[:160]
-                            if card not in snippets and "OFF" not in card:
+                            low_card = card.lower()
+                            if card not in snippets and not any(k.lower() in low_card for k in NOISE_KEYWORDS):
                                 snippets.append(card)
                         if len(snippets) >= 8:
                             break
@@ -153,13 +160,14 @@ def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
 
     prompt = (
         "You are an Indian automotive tyre market analyst. Review all 21 Indian tyre sizes below.\n"
-        "- If 'scraped_listings' is non-empty, extract the realistic median SINGLE-TYRE INR retail replacement price "
-        "across mainstream Indian brands (MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS, JK, Eurogrip). "
-        "IMPORTANT: If a commercial listing quotes '/pair', divide by 2 for single-tyre price; ignore Run-Flat outliers or tubes. "
-        "Set source to 'AI_Verified_Web'.\n"
-        "- Only if 'scraped_listings' is empty, provide a realistic current Indian retail single-tyre INR replacement price "
-        "and set source to 'AI_Model_Estimate'.\n\n"
-        "Return a JSON object mapping each exact 'size' string to {\"price\": <int>, \"source\": <str>}.\n\n"
+        "- For each size, determine the realistic median NEW, SINGLE-TYRE INR retail replacement price across "
+        "mainstream Indian brands (MRF, Apollo, CEAT, Bridgestone, Yokohama, TVS, JK, Birla).\n"
+        "- If 'scraped_listings' contains valid new-tyre prices reasonably close to 'baseline_mrp', extract that median "
+        "(dividing '/pair' listings by 2, and ignoring retreaded/used casings, tubes, or run-flat outliers) and set "
+        "source to 'AI_Verified_Web'.\n"
+        "- If 'scraped_listings' is empty or contains only noisy B2B/bulk/used outliers far from 'baseline_mrp', "
+        "output a realistic current Indian retail single-tyre INR price near 'baseline_mrp' and set source to 'AI_Model_Estimate'.\n\n"
+        "Return ONLY a JSON object mapping each exact 'size' string to {\"price\": <int>, \"source\": <str>}.\n\n"
         f"INPUT:\n{json.dumps(size_info, indent=2)}"
     )
 
@@ -201,9 +209,13 @@ def run():
         ai_val = entry.get("price") if isinstance(entry, dict) else None
         ai_src = entry.get("source", "AI_Model_Estimate") if isinstance(entry, dict) else "AI_Model_Estimate"
 
-        # Category-aware sanity guardrail (Two-wheelers have higher % variance due to fitment fees)
-        low_mult = 0.55 if cat == "Two-Wheeler" else 0.65
-        high_mult = 1.65 if cat == "Two-Wheeler" else 1.55
+        # Category-aware sanity guardrail
+        if cat == "Two-Wheeler":
+            low_mult, high_mult = 0.55, 1.65
+        elif cat == "Commercial":
+            low_mult, high_mult = 0.65, 1.55
+        else:
+            low_mult, high_mult = 0.65, 1.40
 
         if isinstance(ai_val, (int, float)) and (base_mrp * low_mult <= ai_val <= base_mrp * high_mult):
             today_mrp = round(float(ai_val), 0)
