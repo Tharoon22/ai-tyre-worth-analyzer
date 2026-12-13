@@ -1,3 +1,5 @@
+import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -6,13 +8,14 @@ import numpy as np
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
+from google import genai
+from google.genai import types
 
 DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)
 HISTORY_FILE = DATA_DIR / "price_history.csv"
 LIVE_OUTPUT_FILE = DATA_DIR / "live_market_data.csv"
 
-# Matches all 21 rows in your Excel Market_Data sheet
 CATALOG = [
     ("90/90-12 (Scooter)",                 "Two-Wheeler",    1450,  5.5, 1.0,  2.8, "No"),
     ("90/100-10 (Scooter)",                "Two-Wheeler",    1350,  5.5, 1.0,  2.6, "No"),
@@ -58,17 +61,65 @@ def fetch_rss4_and_scrap_rate():
     return baseline_rss4, baseline_scrap
 
 
+def research_indian_tyre_mrps(catalog_items) -> dict:
+    """Uses Gemini + Google Search grounding to research current Indian retail single-tyre MRPs."""
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        print("[WARN] GEMINI_API_KEY not found, using baseline MRPs.")
+        return {}
+
+    sizes_list = [item[0] for item in catalog_items]
+    prompt = (
+        "Search current Indian retail replacement prices (in INR, single tubeless tyre, mainstream brands like MRF/Apollo/CEAT) "
+        "for each of these tyre sizes in India right now:\n"
+        + "\n".join(f"- {s}" for s in sizes_list)
+        + "\n\nReturn ONLY a valid JSON object mapping each exact size string above to an integer INR price "
+          "(for example: {\"195/55 R16 (Premium Hatch / i20)\": 6900}). No extra text or markdown."
+    )
+
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                tools=[types.Tool(google_search=types.GoogleSearch())],
+                temperature=0.2,
+            ),
+        )
+        raw_text = response.text or ""
+        json_match = re.search(r"\{.*\}", raw_text, re.DOTALL)
+        if json_match:
+            parsed = json.loads(json_match.group(0))
+            print(f"[OK] Gemini AI researched {len(parsed)} live Indian tyre MRPs.")
+            return parsed
+    except Exception as e:
+        print(f"[WARN] AI market research fallback triggered: {e}")
+    return {}
+
+
 def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
+    ai_mrps = research_indian_tyre_mrps(CATALOG)
 
     rows = []
     for size, cat, base_mrp, oem_mm, legal_mm, weight_kg, retread in CATALOG:
+        ai_val = ai_mrps.get(size)
+        # Guardrail: accept AI price only if within ±35% of baseline MRP to block outlier hallucinations
+        if isinstance(ai_val, (int, float)) and (base_mrp * 0.65 <= ai_val <= base_mrp * 1.35):
+            today_mrp = round(float(ai_val), 0)
+            source = "AI_Web_Research"
+        else:
+            today_mrp = float(base_mrp)
+            source = "Catalog_Baseline"
+
         rows.append({
             "date": today,
             "size": size,
             "category": cat,
-            "daily_mrp": base_mrp,
+            "daily_mrp": today_mrp,
+            "price_source": source,
             "oem_mm": oem_mm,
             "legal_mm": legal_mm,
             "weight_kg": weight_kg,
@@ -86,7 +137,7 @@ def run():
 
     hist_df.to_csv(HISTORY_FILE, index=False)
 
-    # Calculate 7-day rolling median MRP per tyre size
+    # 7-day rolling median MRP per tyre size
     live_rows = []
     for _, grp in hist_df.sort_values("date").groupby("size", sort=False):
         recent = grp.tail(7)
@@ -95,7 +146,7 @@ def run():
         live_rows.append(latest)
 
     pd.DataFrame(live_rows).to_csv(LIVE_OUTPUT_FILE, index=False)
-    print(f"[OK] Saved {LIVE_OUTPUT_FILE} for {today} | RSS4: ₹{rss4_rate}/kg | Scrap: ₹{scrap_rate}/kg")
+    print(f"[OK] Updated {LIVE_OUTPUT_FILE} for {today} | Scrap: ₹{scrap_rate}/kg")
 
 
 if __name__ == "__main__":
