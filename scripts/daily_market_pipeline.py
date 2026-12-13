@@ -66,26 +66,34 @@ def fetch_rss4_and_scrap_rate():
 
 
 def scrape_raw_market_snippets(size_label: str) -> list[str]:
-    """Politely fetches public search snippets containing INR tyre prices for a given size."""
+    """Fetches public search snippets containing INR tyre prices for a given size."""
     raw_size = size_label.split("(")[0].strip()
     query = quote_plus(f"{raw_size} tubeless tyre price India Rs")
     snippets = []
-    try:
-        url = f"https://html.duckduckgo.com/html/?q={query}"
-        resp = requests.get(url, headers=HEADERS, timeout=12)
-        if resp.status_code == 200:
-            soup = BeautifulSoup(resp.text, "html.parser")
-            for res in soup.select(".result__snippet")[:8]:
-                txt = res.get_text(" ", strip=True)
-                if re.search(r"(?:₹|Rs\.?|INR)\s*[\d,]{3,6}", txt, re.IGNORECASE):
-                    snippets.append(txt)
-    except Exception as e:
-        print(f"[WARN] Web snippet fetch skipped for {raw_size}: {e}")
+
+    sources = [
+        (f"https://www.bing.com/search?q={query}&cc=IN", ".b_caption p"),
+        (f"https://html.duckduckgo.com/html/?q={query}", ".result__snippet"),
+    ]
+
+    for url, selector in sources:
+        if snippets:
+            break
+        try:
+            resp = requests.get(url, headers=HEADERS, timeout=12)
+            if resp.status_code == 200:
+                soup = BeautifulSoup(resp.text, "html.parser")
+                for tag in soup.select(selector)[:8]:
+                    txt = tag.get_text(" ", strip=True)
+                    if re.search(r"(?:₹|Rs\.?|INR)\s*[\d,]{3,6}", txt, re.IGNORECASE):
+                        snippets.append(txt)
+        except Exception:
+            continue
     return snippets
 
 
 def analyze_market_with_gemini(scraped_bundle: dict) -> dict:
-    """Uses free-tier gemini-3.8-flash to extract clean unit INR prices from scraped snippets."""
+    """Uses free-tier gemini-3.8-flash in 1 call to extract clean unit INR prices."""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         print("[WARN] GEMINI_API_KEY secret missing.")
@@ -94,7 +102,7 @@ def analyze_market_with_gemini(scraped_bundle: dict) -> dict:
     prompt = (
         "You are an Indian automotive tyre market analyst. Below are live web search snippets for Indian tyre sizes.\n"
         "For each tyre size, extract the realistic single-tyre retail replacement price in INR (ignore tubes, rims, "
-        "or divide by 2/4 if a snippet quotes a pair or set of 4). If snippets for a size have no clear price, omit that key.\n"
+        "or divide by 2 or 4 if a snippet quotes a pair or set of 4). If snippets for a size have no clear price, omit that key.\n"
         "Return ONLY a valid JSON object mapping the exact tyre size key to an integer INR price.\n\n"
         f"SCRAPED DATA:\n{json.dumps(scraped_bundle, indent=2)}"
     )
@@ -120,14 +128,14 @@ def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
 
-    # Collect raw web price snippets politely
     scraped_bundle = {}
     for size, *_ in CATALOG:
         snips = scrape_raw_market_snippets(size)
         if snips:
             scraped_bundle[size] = snips
-        time.sleep(0.6)
+        time.sleep(0.4)
 
+    print(f"[INFO] Collected web price snippets for {len(scraped_bundle)}/{len(CATALOG)} tyre sizes.")
     ai_mrps = analyze_market_with_gemini(scraped_bundle) if scraped_bundle else {}
 
     rows = []
