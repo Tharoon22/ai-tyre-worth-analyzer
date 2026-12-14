@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,8 +15,10 @@ from google import genai
 from google.genai import types
 from PIL import Image
 from sklearn.linear_model import Ridge
+from sklearn.model_selection import KFold, cross_val_predict
 
 LIVE_CSV_FALLBACK = Path("data/live_market_data.csv")
+MIN_CV_SAMPLES = 12
 
 # Fallback specs (Supabase tyre_catalog dynamically holds all 195+ sizes)
 TYRE_SPECS = {
@@ -136,15 +139,21 @@ def _supabase_headers(supabase_key: str, prefer: str | None = None) -> dict:
     return headers
 
 
+def _safe_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float | None:
+    if len(y_true) < 2:
+        return None
+    ss_tot = float(np.sum((y_true - np.mean(y_true)) ** 2))
+    if ss_tot <= 1e-9:
+        return None
+    ss_res = float(np.sum((y_true - y_pred) ** 2))
+    return round(1.0 - (ss_res / ss_tot), 3)
+
+
 # ==============================================================================
 # 1. UNIVERSAL ISO SIDEWALL PARSER & PHYSICS AUTO-SPEC ENGINE
 # ==============================================================================
 
 def parse_tyre_size(raw_size: str) -> dict:
-    """
-    Normalizes any Indian/global tyre size string (from XL 100 to Porsche to OTR)
-    into a canonical size key and physical geometry parameters.
-    """
     if not raw_size or not str(raw_size).strip():
         return {"valid": False, "canonical": "", "raw": ""}
 
@@ -158,7 +167,6 @@ def parse_tyre_size(raw_size: str) -> dict:
     is_3w = bool(re.search(r"\b3W\b", s))
     is_zr = "ZR" in s
 
-    # Remove M/C before checking commercial "C" suffix so M/C never triggers LT
     s_no_mc = re.sub(r"\bM/C\b|\bMC\b", "", s)
     is_lt = bool(re.search(r"(^LT\b|\bLT\b|\d\s*C(?:\b|$))", s_no_mc))
 
@@ -169,7 +177,6 @@ def parse_tyre_size(raw_size: str) -> dict:
     clean = re.sub(r"\b(LT|3W)\b", "", clean)
     clean = re.sub(r"\s+", " ", clean).strip()
 
-    # Pattern A: Flotation / Forklift inch (e.g. 28x9-15, 31x10.50 R15)
     m_fl = re.match(r"^(\d+(?:\.\d+)?)\s*X\s*(\d+(?:\.\d+)?)\s*([R\-])\s*(\d+(?:\.\d+)?)$", clean)
     if m_fl:
         od_in, w_in, sep, rim_in = float(m_fl.group(1)), float(m_fl.group(2)), m_fl.group(3), float(m_fl.group(4))
@@ -185,7 +192,6 @@ def parse_tyre_size(raw_size: str) -> dict:
             "is_lt": is_lt, "is_zr": is_zr, "is_mc": is_mc, "is_3w": is_3w, "ply_rating": ply_rating,
         }
 
-    # Pattern B: Metric / Slash format (e.g. 185/65 R15, 100/80-17, 120/70 ZR17, 295/80 R22.5)
     m_met = re.match(r"^(\d+(?:\.\d+)?)\s*/\s*(\d+)\s*(ZR|R|B|-|\s)?\s*(\d+(?:\.\d+)?)$", clean)
     if m_met:
         w_raw, ar_str, constr, rim_str = m_met.groups()
@@ -215,7 +221,6 @@ def parse_tyre_size(raw_size: str) -> dict:
             "is_mc": is_mc, "is_3w": is_3w, "ply_rating": ply_rating,
         }
 
-    # Pattern C: Metric Commercial without aspect ratio (e.g. 185 R14 LT, 185R14C)
     m_lcv = re.match(r"^(\d{3})\s*(R|-)\s*(\d+(?:\.\d+)?)$", clean)
     if m_lcv:
         w_mm = float(m_lcv.group(1))
@@ -231,7 +236,6 @@ def parse_tyre_size(raw_size: str) -> dict:
             "is_lt": True, "is_zr": False, "is_mc": False, "is_3w": is_3w, "ply_rating": ply_rating,
         }
 
-    # Pattern D: Inch / Commercial / Moped / Auto / Tractor / OTR
     m_in = re.match(r"^(\d+(?:\.\d+)?)\s*(R|-|\s)\s*(\d+(?:\.\d+)?)$", clean)
     if m_in:
         w_in = float(m_in.group(1))
@@ -264,11 +268,6 @@ def infer_specs_from_geometry(
     hint_category: str | None = None,
     tread_type: str = "H/T",
 ) -> dict:
-    """
-    Physics-based auto-spec engine for ANY unseen tyre size.
-    Derives vehicle category, carcass weight (kg), OEM tread depth, legal limit,
-    retread eligibility, and baseline INR MRP directly from parsed ISO dimensions.
-    """
     if not parsed.get("valid"):
         return {
             "size": parsed.get("canonical", "Unknown"),
@@ -365,7 +364,6 @@ def infer_specs_from_geometry(
 # ==============================================================================
 
 def load_tyre_catalog(supabase_url: str = "", supabase_key: str = "") -> dict[str, dict]:
-    """Loads all 195+ sizes from Supabase tyre_catalog, falling back to local TYRE_SPECS."""
     url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
     key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
 
@@ -389,7 +387,6 @@ def load_tyre_catalog(supabase_url: str = "", supabase_key: str = "") -> dict[st
 
 
 def load_live_market_data(supabase_url: str = "", supabase_key: str = "") -> pd.DataFrame:
-    """Fetches latest market snapshot per size from Supabase, falling back to local CSV."""
     url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
     key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
 
@@ -422,7 +419,6 @@ def load_live_market_data(supabase_url: str = "", supabase_key: str = "") -> pd.
 
 
 def register_discovered_size(spec: dict, supabase_url: str = "", supabase_key: str = "") -> bool:
-    """Auto-registers a brand-new unseen size into Supabase tyre_catalog for nightly scraping."""
     url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
     key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
     if not url or not key or not spec.get("size"):
@@ -460,7 +456,6 @@ def price_unseen_size_on_demand(
     baseline_mrp: float = 5000.0,
     api_key: str = "",
 ) -> tuple[float, str]:
-    """Queries Gemini for an instant Indian retail single-tyre MRP on unseen sizes or exact brand-models."""
     key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     if not key:
         return float(baseline_mrp), "Physics_Geometry_Estimate"
@@ -501,12 +496,6 @@ def resolve_tyre_size(
     supabase_key: str = "",
     auto_register: bool = True,
 ) -> dict:
-    """
-    Universal resolver:
-    1. Normalizes raw_size via ISO parser.
-    2. Checks Supabase tyre_catalog & daily_market_snapshots.
-    3. If unseen, runs Physics Auto-Spec + On-Demand Gemini Pricing + Auto-Registers in Supabase.
-    """
     parsed = parse_tyre_size(raw_size)
     canonical = parsed["canonical"] if parsed.get("valid") else raw_size.strip()
 
@@ -578,13 +567,6 @@ def resolve_tyre_size(
 # ==============================================================================
 
 def compute_image_quality_metrics(image_bytes: bytes, detect_coin: bool = False) -> dict:
-    """
-    Runs fast OpenCV checks on smartphone photos:
-    - Laplacian sharpness (focus gate)
-    - Canny tread groove edge density
-    - Brightness & Specular glare % (anti-fraud tyre-shine gloss check)
-    - Optional Indian ₹5 coin (23.0 mm) Hough Circle scale calibration
-    """
     arr = np.frombuffer(image_bytes, np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if img is None:
@@ -630,10 +612,6 @@ def compute_image_quality_metrics(image_bytes: bytes, detect_coin: bool = False)
 
 
 def verify_live_frame_with_gemini(image_bytes: bytes, scan_pass: str = "tread", api_key: str = "") -> dict:
-    """
-    Stage 2 Live Scanner Gate: Confirms whether a crisp phone camera frame shows readable
-    tread grooves ('tread') or readable sidewall size/DOT markings ('sidewall').
-    """
     key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     if not key:
         return {"ok": False, "feedback": "GEMINI_API_KEY missing on server."}
@@ -691,11 +669,6 @@ def inspect_tyre_dual_pass(
     px_per_mm: float | None = None,
     api_key: str = "",
 ) -> dict:
-    """
-    Universal 1- or 2-Photo Gemini Vision Inspector:
-    Reads ANY tyre size, brand, model, load/speed rating, DOT code, 3-zone tread depth,
-    wear pattern, defects, and anti-fraud tampering indicators.
-    """
     key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     if not key:
         return {"error": "GEMINI_API_KEY missing."}
@@ -782,7 +755,6 @@ def inspect_tyre_dual_pass(
 
 
 def inspect_tyre_image_with_gemini(image_bytes: bytes, api_key: str = "") -> dict:
-    """Backward-compatible single-photo wrapper for Streamlit app.py."""
     return inspect_tyre_dual_pass(image_bytes, sidewall_bytes=None, api_key=api_key)
 
 
@@ -825,7 +797,6 @@ def diagnose_wear_and_safety(
     legal_mm: float,
     age_years: float,
 ) -> dict:
-    """Maps 3-zone tread profile to mechanical chassis/inflation faults + 4-zone safety status."""
     min_mm = min(inner_mm, center_mm, outer_mm)
     asymmetry = abs(inner_mm - outer_mm)
     faults = []
@@ -880,10 +851,6 @@ def diagnose_wear_and_safety(
 
 
 def compute_cpcb_epr_module(weight_kg: float, quantity: int, route: str, scrap_rate: float) -> dict:
-    """
-    India CPCB Hazardous & Other Wastes (Amendment) Rules 2022/2024 (Schedule IX)
-    Waste Tyre EPR & Sustainability calculations.
-    """
     total_mass = round(weight_kg * quantity, 2)
     recoverable_rubber_kg = round(total_mass * 0.65, 2)
     steel_cord_kg = round(total_mass * 0.18, 2)
@@ -912,7 +879,6 @@ def compute_cpcb_epr_module(weight_kg: float, quantity: int, route: str, scrap_r
 
 
 def get_set_multiplier(category: str, quantity: int) -> tuple[float, str]:
-    """Applies realistic Indian dealer axle-matching pricing (exempts 2-wheelers which fit staggered single tyres)."""
     if category in SINGLE_AXLE_CATEGORIES:
         return 1.00, "Standard Single-Fitment Segment (1.00x)"
     if quantity >= 4:
@@ -924,62 +890,301 @@ def get_set_multiplier(category: str, quantity: int) -> tuple[float, str]:
     return 0.88, "Single Orphan Tyre Discount (-12%)"
 
 
-def train_residual_ml_model(supabase_url: str = "", supabase_key: str = "") -> dict:
+# ==============================================================================
+# 5. 5-FOLD CV-GATED ML RESIDUAL MODEL & LIVE VALIDATION ANALYTICS (STEP 7A)
+# ==============================================================================
+
+def _fit_cv_gated_residual_on_rows(rows: list[dict]) -> tuple[dict, list[dict]]:
     """
-    Continuous Learning Loop: Fetches logged dealer quotes from Supabase trade_in_feedback
-    and trains a regularized Ridge residual corrector.
+    Runs 5-Fold Cross-Validation gating on trade_in_feedback rows with real dealer quotes.
+    Activates Ridge ML residual adjustments ONLY when samples >= 12 AND out-of-fold
+    CV MAE strictly beats the raw engineering formula MAE.
     """
-    url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
-    key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
-    status = {"active": False, "samples": 0, "mae": None, "model": None}
+    status = {
+        "active": False,
+        "samples": 0,
+        "min_samples": MIN_CV_SAMPLES,
+        "base_mae": None,
+        "base_rmse": None,
+        "base_r2": None,
+        "cv_ml_mae": None,
+        "cv_ml_rmse": None,
+        "cv_ml_r2": None,
+        "mae": None,
+        "improvement_pct": 0.0,
+        "gate_reason": f"Collecting dealer quotes (0/{MIN_CV_SAMPLES} required for 5-Fold CV)",
+        "model": None,
+    }
 
-    if not url or not key:
-        return status
+    X, y, base_list, actual_list, meta_rows = [], [], [], [], []
+    for r in rows:
+        raw_actual = r.get("actual_dealer_quote")
+        if raw_actual is None:
+            continue
+        try:
+            actual_q = float(raw_actual)
+        except (TypeError, ValueError):
+            continue
+        if actual_q <= 0:
+            continue
 
-    try:
-        endpoint = f"{url}/rest/v1/trade_in_feedback?select=*&actual_dealer_quote=not.is.null&limit=1000"
-        resp = requests.get(endpoint, headers=_supabase_headers(key), timeout=15)
-        if resp.status_code != 200:
-            return status
-        rows = resp.json()
-        status["samples"] = len(rows)
-        if len(rows) < 10:
-            return status
+        cat = r.get("category") or "Passenger Car"
+        parsed = parse_tyre_size(r.get("size") or "")
+        spec = infer_specs_from_geometry(parsed, hint_category=cat)
+        oem_mm, legal_mm = spec["oem_mm"], spec["legal_mm"]
+        depths = [
+            float(r.get("inner_mm") or legal_mm),
+            float(r.get("center_mm") or legal_mm),
+            float(r.get("outer_mm") or legal_mm),
+        ]
+        rem_ratio = max(0.0, min(1.0, (min(depths) - legal_mm) / max(0.5, oem_mm - legal_mm)))
+        age = compute_age_years(r.get("dot_week") or 26, r.get("dot_year") or 2023)
+        base_q = float(r.get("base_formula_quote") or 0.0)
 
-        X, y = [], []
-        for r in rows:
-            cat = r.get("category") or "Passenger Car"
-            parsed = parse_tyre_size(r.get("size") or "")
-            spec = infer_specs_from_geometry(parsed, hint_category=cat)
-            oem_mm, legal_mm = spec["oem_mm"], spec["legal_mm"]
-            depths = [
-                float(r.get("inner_mm") or legal_mm),
-                float(r.get("center_mm") or legal_mm),
-                float(r.get("outer_mm") or legal_mm),
-            ]
-            rem_ratio = max(0.0, (min(depths) - legal_mm) / max(0.5, oem_mm - legal_mm))
-            age = compute_age_years(r.get("dot_week") or 26, r.get("dot_year") or 2023)
-            base_q = float(r.get("base_formula_quote") or 0.0)
-            actual_q = float(r.get("actual_dealer_quote") or 0.0)
-            X.append([CATEGORY_CODE.get(cat, 1.5), rem_ratio, age, base_q / 1000.0])
-            y.append(actual_q - base_q)
+        X.append([CATEGORY_CODE.get(cat, 1.5), rem_ratio, age, base_q / 1000.0])
+        y.append(actual_q - base_q)
+        base_list.append(base_q)
+        actual_list.append(actual_q)
+        meta_rows.append(r)
 
-        if len(X) < 10:
-            return status
+    n = len(X)
+    status["samples"] = n
+    if n == 0:
+        return status, []
 
-        X_arr, y_arr = np.array(X), np.array(y)
-        model = Ridge(alpha=5.0)
-        model.fit(X_arr, y_arr)
-        preds = model.predict(X_arr)
+    base_arr = np.array(base_list, dtype=float)
+    actual_arr = np.array(actual_list, dtype=float)
+    base_mae = round(float(np.mean(np.abs(actual_arr - base_arr))), 1)
+    base_rmse = round(float(np.sqrt(np.mean((actual_arr - base_arr) ** 2))), 1)
+    base_r2 = _safe_r2(actual_arr, base_arr)
+
+    status.update({
+        "base_mae": base_mae,
+        "base_rmse": base_rmse,
+        "base_r2": base_r2,
+        "mae": base_mae,
+    })
+
+    if n < MIN_CV_SAMPLES:
+        status["gate_reason"] = f"Collecting dealer quotes ({n}/{MIN_CV_SAMPLES} required for 5-Fold CV)"
+        quote_points = [
+            {
+                "size": mr.get("size") or "",
+                "category": mr.get("category") or "",
+                "base_quote": round(base_list[i], 0),
+                "ml_quote": round(float(mr.get("final_predicted_quote") or base_list[i]), 0),
+                "actual_quote": round(actual_list[i], 0),
+                "base_err": round(base_list[i] - actual_list[i], 0),
+                "ml_err": round(float(mr.get("final_predicted_quote") or base_list[i]) - actual_list[i], 0),
+            }
+            for i, mr in enumerate(meta_rows)
+        ]
+        return status, quote_points
+
+    X_arr, y_arr = np.array(X, dtype=float), np.array(y, dtype=float)
+    kf = KFold(n_splits=5, shuffle=True, random_state=42)
+    cv_raw_res = cross_val_predict(Ridge(alpha=5.0), X_arr, y_arr, cv=kf)
+    max_shift = np.maximum(150.0, base_arr * 0.30)
+    cv_preds = np.maximum(0.0, base_arr + np.clip(cv_raw_res, -max_shift, max_shift))
+
+    cv_ml_mae = round(float(np.mean(np.abs(actual_arr - cv_preds))), 1)
+    cv_ml_rmse = round(float(np.sqrt(np.mean((actual_arr - cv_preds) ** 2))), 1)
+    cv_ml_r2 = _safe_r2(actual_arr, cv_preds)
+    imp_pct = round(((base_mae - cv_ml_mae) / max(1.0, base_mae)) * 100.0, 1)
+
+    status.update({
+        "cv_ml_mae": cv_ml_mae,
+        "cv_ml_rmse": cv_ml_rmse,
+        "cv_ml_r2": cv_ml_r2,
+        "improvement_pct": imp_pct,
+    })
+
+    if cv_ml_mae < base_mae:
+        final_model = Ridge(alpha=5.0)
+        final_model.fit(X_arr, y_arr)
         status.update({
             "active": True,
-            "samples": len(X),
-            "mae": round(float(np.mean(np.abs(y_arr - preds))), 1),
-            "model": model,
+            "mae": cv_ml_mae,
+            "gate_reason": f"5-Fold CV Passed: ML beats Base Formula by {imp_pct}% (₹{cv_ml_mae} vs ₹{base_mae})",
+            "model": final_model,
         })
+    else:
+        status.update({
+            "active": False,
+            "mae": base_mae,
+            "gate_reason": f"5-Fold CV Held Back: Base Formula (₹{base_mae}) outperforms ML (₹{cv_ml_mae})",
+            "model": None,
+        })
+
+    quote_points = [
+        {
+            "size": mr.get("size") or "",
+            "category": mr.get("category") or "",
+            "base_quote": round(base_list[i], 0),
+            "ml_quote": round(float(cv_preds[i]), 0),
+            "actual_quote": round(actual_list[i], 0),
+            "base_err": round(base_list[i] - actual_list[i], 0),
+            "ml_err": round(float(cv_preds[i]) - actual_list[i], 0),
+        }
+        for i, mr in enumerate(meta_rows)
+    ]
+    return status, quote_points
+
+
+def fetch_feedback_rows(supabase_url: str = "", supabase_key: str = "", limit: int = 1000) -> list[dict]:
+    url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
+    key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
+    if not url or not key:
+        return []
+    try:
+        endpoint = f"{url}/rest/v1/trade_in_feedback?select=*&order=created_at.desc&limit={limit}"
+        resp = requests.get(endpoint, headers=_supabase_headers(key), timeout=15)
+        if resp.status_code == 200 and isinstance(resp.json(), list):
+            return resp.json()
     except Exception:
         pass
+    return []
+
+
+def train_residual_ml_model(supabase_url: str = "", supabase_key: str = "") -> dict:
+    """5-Fold CV-Gated Continuous Learning Loop on Supabase trade_in_feedback."""
+    rows = fetch_feedback_rows(supabase_url, supabase_key, limit=1000)
+    status, _ = _fit_cv_gated_residual_on_rows(rows)
     return status
+
+
+def compute_validation_analytics(supabase_url: str = "", supabase_key: str = "", rows: list[dict] | None = None) -> dict:
+    """
+    Computes live ground-truth validation metrics from Supabase trade_in_feedback:
+    1. Vision Depth Accuracy: AI-estimated mm vs. physical Vernier caliper mm (MAE, RMSE, R², Coin vs Uncalibrated).
+    2. Pricing Accuracy: Base Formula vs. 5-Fold CV ML out-of-fold predictions (MAE, RMSE, R², segment breakdown).
+    3. Fleet Diagnostics & CPCB EPR totals across all logged scans.
+    """
+    all_rows = rows if rows is not None else fetch_feedback_rows(supabase_url, supabase_key, limit=1000)
+    ml_status, quote_points = _fit_cv_gated_residual_on_rows(all_rows)
+    ml_public = {k: v for k, v in ml_status.items() if k != "model"}
+
+    depth_points = []
+    ai_depths, vernier_depths = [], []
+    cal_errs, uncal_errs = [], []
+
+    for r in all_rows:
+        raw_v = r.get("vernier_actual_mm")
+        if raw_v is None:
+            continue
+        try:
+            v_mm = float(raw_v)
+        except (TypeError, ValueError):
+            continue
+        if v_mm <= 0:
+            continue
+
+        inner = float(r.get("inner_mm") or 0.0)
+        center = float(r.get("center_mm") or 0.0)
+        outer = float(r.get("outer_mm") or 0.0)
+        ai_avg = round((inner + center + outer) / 3.0, 2)
+        err = round(ai_avg - v_mm, 2)
+        is_cal = bool(r.get("scale_calibrated"))
+
+        ai_depths.append(ai_avg)
+        vernier_depths.append(v_mm)
+        (cal_errs if is_cal else uncal_errs).append(abs(err))
+
+        depth_points.append({
+            "size": r.get("size") or "",
+            "category": r.get("category") or "",
+            "ai_mm": ai_avg,
+            "vernier_mm": round(v_mm, 2),
+            "error_mm": err,
+            "calibrated": is_cal,
+        })
+
+    if depth_points:
+        v_arr = np.array(vernier_depths, dtype=float)
+        a_arr = np.array(ai_depths, dtype=float)
+        depth_metrics = {
+            "samples": len(depth_points),
+            "mae_mm": round(float(np.mean(np.abs(a_arr - v_arr))), 2),
+            "rmse_mm": round(float(np.sqrt(np.mean((a_arr - v_arr) ** 2))), 2),
+            "bias_mm": round(float(np.mean(a_arr - v_arr)), 2),
+            "r2": _safe_r2(v_arr, a_arr),
+            "calibrated_mae_mm": round(float(np.mean(cal_errs)), 2) if cal_errs else None,
+            "calibrated_samples": len(cal_errs),
+            "uncalibrated_mae_mm": round(float(np.mean(uncal_errs)), 2) if uncal_errs else None,
+            "uncalibrated_samples": len(uncal_errs),
+        }
+    else:
+        depth_metrics = {
+            "samples": 0, "mae_mm": None, "rmse_mm": None, "bias_mm": None, "r2": None,
+            "calibrated_mae_mm": None, "calibrated_samples": 0,
+            "uncalibrated_mae_mm": None, "uncalibrated_samples": 0,
+        }
+
+    seg_buckets: dict[str, list[dict]] = {}
+    for qp in quote_points:
+        seg = qp["category"] or "Other"
+        seg_buckets.setdefault(seg, []).append(qp)
+
+    segment_breakdown = []
+    for seg, pts in sorted(seg_buckets.items(), key=lambda kv: -len(kv[1])):
+        b_mae = round(float(np.mean([abs(p["base_err"]) for p in pts])), 1)
+        m_mae = round(float(np.mean([abs(p["ml_err"]) for p in pts])), 1)
+        segment_breakdown.append({
+            "category": seg,
+            "samples": len(pts),
+            "base_mae": b_mae,
+            "ml_mae": m_mae,
+        })
+
+    fault_counts = Counter()
+    seg_counts = Counter()
+    total_epr_kg = 0.0
+    fraud_flagged_scans = 0
+
+    for r in all_rows:
+        seg_counts[r.get("category") or "Unknown"] += 1
+        fault = (r.get("diagnosed_fault") or "").split("—")[0].strip()
+        if fault:
+            fault_counts[fault] += 1
+        if r.get("cpr_epr_kg"):
+            try:
+                total_epr_kg += float(r["cpr_epr_kg"])
+            except (TypeError, ValueError):
+                pass
+        if (r.get("fraud_flags") or "").strip():
+            fraud_flagged_scans += 1
+
+    recent_logs = [
+        {
+            "created_at": str(r.get("created_at") or "")[:10],
+            "size": r.get("size") or "-",
+            "category": r.get("category") or "-",
+            "brand": r.get("brand") or "-",
+            "ai_avg_mm": round((float(r.get("inner_mm") or 0) + float(r.get("center_mm") or 0) + float(r.get("outer_mm") or 0)) / 3.0, 1),
+            "vernier_mm": r.get("vernier_actual_mm"),
+            "base_quote": r.get("base_formula_quote"),
+            "final_quote": r.get("final_predicted_quote"),
+            "actual_quote": r.get("actual_dealer_quote"),
+            "calibrated": bool(r.get("scale_calibrated")),
+        }
+        for r in all_rows[:25]
+    ]
+
+    return {
+        "total_scans": len(all_rows),
+        "ml_status": ml_public,
+        "depth_metrics": depth_metrics,
+        "depth_points": depth_points,
+        "quote_points": quote_points,
+        "segment_breakdown": segment_breakdown,
+        "fleet_summary": {
+            "total_epr_rubber_kg": round(total_epr_kg, 2),
+            "fraud_flagged_scans": fraud_flagged_scans,
+            "top_faults": [{"fault": k, "count": v} for k, v in fault_counts.most_common(6)],
+            "segment_counts": [{"category": k, "count": v} for k, v in seg_counts.most_common(12)],
+        },
+        "recent_logs": recent_logs,
+    }
 
 
 def evaluate_tyre_worth(
@@ -1009,10 +1214,6 @@ def evaluate_tyre_worth(
     supabase_key: str = "",
     auto_register: bool = True,
 ) -> dict:
-    """
-    Universal 3-Tier Circular Valuation + Chassis Diagnostics + Negotiation Band
-    + Explainable Waterfall + Anti-Fraud Flags + CPCB EPR Sustainability Module.
-    """
     active_catalog = catalog if catalog is not None else {
         sz: {
             "size": sz, "category": c, "vehicle_examples": c,
@@ -1109,11 +1310,11 @@ def evaluate_tyre_worth(
     if ml_state and ml_state.get("active") and ml_state.get("model") is not None:
         feats = np.array([[CATEGORY_CODE.get(cat, 1.5), rem_life_pct, age_yrs, base_quote / 1000.0]])
         raw_res = float(ml_state["model"].predict(feats)[0])
-        max_shift = base_quote * 0.30
+        max_shift = max(150.0, base_quote * 0.30)
         ml_residual = round(float(np.clip(raw_res, -max_shift, max_shift)), 0)
         if ml_residual != 0:
             waterfall.append({
-                "label": "ML Local Dealer Calibration",
+                "label": "5-Fold CV ML Local Dealer Calibration",
                 "delta": ml_residual,
                 "running": round(max(tier3_scrap, base_quote + ml_residual), 0),
             })
@@ -1188,7 +1389,6 @@ def evaluate_tyre_worth(
 
 
 def log_feedback_to_supabase(record: dict, supabase_url: str = "", supabase_key: str = "") -> tuple[bool, str]:
-    """Saves a completed tyre scan + optional actual dealer quote into Supabase trade_in_feedback."""
     url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
     key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
     if not url or not key:
@@ -1201,4 +1401,4 @@ def log_feedback_to_supabase(record: dict, supabase_url: str = "", supabase_key:
             return True, "Logged to Supabase trade_in_feedback."
         return False, f"HTTP {resp.status_code}: {resp.text[:180]}"
     except Exception as e:
-        return False, str(e)    
+        return False, str(e)
