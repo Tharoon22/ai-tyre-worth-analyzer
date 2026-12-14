@@ -56,7 +56,6 @@ BRAND_MULTIPLIERS = {
     "Premium (Michelin / Bridgestone / Pirelli / Continental / Yokohama)": 1.12,
     "Mainstream (MRF / Apollo / CEAT / JK / TVS / Eurogrip / BKT)": 1.00,
     "Budget / Unbranded": 0.85,
-    # Backward-compatible aliases for Streamlit app.py
     "Premium (Michelin / Bridgestone / Yokohama / Continental)": 1.10,
     "Mainstream (MRF / Apollo / CEAT / JK / TVS / Eurogrip)": 1.00,
 }
@@ -126,6 +125,14 @@ EXPECTED_NEW_LIFE_KM = {
 
 SINGLE_AXLE_CATEGORIES = {"Moped", "Scooter", "Motorcycle", "Superbike", "Two-Wheeler"}
 
+VEHICLE_GROUP_LABELS = {
+    "2W": "Two-Wheeler (Moped / Scooter / Motorcycle / Superbike)",
+    "3W": "Three-Wheeler Auto / E-Rickshaw",
+    "4W": "Four-Wheeler (Passenger Car / SUV / MPV / Pickup / Luxury)",
+    "MULTI": "Commercial Multi-Axle (>4 Wheels: Truck / Bus / LCV / Trailer)",
+    "LOOSE": "Loose Off-Vehicle Tyre (Any Vehicle Segment)",
+}
+
 
 def _supabase_headers(supabase_key: str, prefer: str | None = None) -> dict:
     headers = {
@@ -184,7 +191,7 @@ def parse_tyre_size(raw_size: str) -> dict:
         od_mm = round(od_in * 25.4, 1)
         sh_mm = max(20.0, (od_mm - rim_in * 25.4) / 2.0)
         ar = round((sh_mm / max(1.0, w_mm)) * 100.0, 1)
-        canon = f"{od_in:g}x{w_in:g}{'-' if sep == '-' else ' R'}{rim_in:g}"
+        canon = f"{od_in:g}X{w_in:g}{'-' if sep == '-' else ' R'}{rim_in:g}"
         return {
             "valid": True, "canonical": canon, "format": "flotation",
             "width_mm": w_mm, "aspect_ratio": ar, "rim_in": rim_in,
@@ -260,7 +267,7 @@ def parse_tyre_size(raw_size: str) -> dict:
             "is_lt": is_lt, "is_zr": False, "is_mc": is_mc, "is_3w": is_3w, "ply_rating": ply_rating,
         }
 
-    return {"valid": False, "canonical": raw_size.strip(), "raw": raw_size.strip()}
+    return {"valid": False, "canonical": raw_size.strip().upper(), "raw": raw_size.strip().upper()}
 
 
 def infer_specs_from_geometry(
@@ -270,7 +277,7 @@ def infer_specs_from_geometry(
 ) -> dict:
     if not parsed.get("valid"):
         return {
-            "size": parsed.get("canonical", "Unknown"),
+            "size": parsed.get("canonical", "UNKNOWN"),
             "category": hint_category or "Passenger Car",
             "vehicle_examples": "Auto-Discovered Tyre",
             "base_mrp": 5500.0, "oem_mm": 8.0, "legal_mm": 1.6,
@@ -497,7 +504,7 @@ def resolve_tyre_size(
     auto_register: bool = True,
 ) -> dict:
     parsed = parse_tyre_size(raw_size)
-    canonical = parsed["canonical"] if parsed.get("valid") else raw_size.strip()
+    canonical = parsed["canonical"] if parsed.get("valid") else raw_size.strip().upper()
 
     spec = catalog.get(canonical) or catalog.get(raw_size.strip())
     auto_discovered = False
@@ -563,8 +570,41 @@ def resolve_tyre_size(
 
 
 # ==============================================================================
-# 3. COMPUTER VISION: QUALITY GATE, ₹5 COIN SCALE CALIBRATION & GEMINI VISION
+# 3. COMPUTER VISION: QUALITY GATE, SIDEWALL CLAHE OCR & GEMINI VISION
 # ==============================================================================
+
+def enhance_sidewall_for_ocr(image_bytes: bytes, max_dim: int = 1600) -> Image.Image:
+    """
+    Enhances black-on-black embossed rubber sidewall lettering before Gemini OCR:
+    Applies LAB-space CLAHE contrast boost + luminance unsharp masking while
+    preserving crisp high-resolution character edges.
+    """
+    arr = np.frombuffer(image_bytes, np.uint8)
+    bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if bgr is None:
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        img.thumbnail((max_dim, max_dim))
+        return img
+
+    h, w = bgr.shape[:2]
+    cur_max = max(h, w)
+    if cur_max > max_dim:
+        scale = max_dim / float(cur_max)
+        bgr = cv2.resize(bgr, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l_ch, a_ch, b_ch = cv2.split(lab)
+    clahe = cv2.createCLAHE(clipLimit=3.5, tileGridSize=(8, 8))
+    l_enh = clahe.apply(l_ch)
+
+    blur = cv2.GaussianBlur(l_enh, (0, 0), sigmaX=1.8)
+    l_sharp = cv2.addWeighted(l_enh, 1.65, blur, -0.65, 0)
+
+    merged = cv2.merge([l_sharp, a_ch, b_ch])
+    enh_bgr = cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
+    enh_rgb = cv2.cvtColor(enh_bgr, cv2.COLOR_BGR2RGB)
+    return Image.fromarray(enh_rgb)
+
 
 def compute_image_quality_metrics(image_bytes: bytes, detect_coin: bool = False) -> dict:
     arr = np.frombuffer(image_bytes, np.uint8)
@@ -616,18 +656,19 @@ def verify_live_frame_with_gemini(image_bytes: bytes, scan_pass: str = "tread", 
     if not key:
         return {"ok": False, "feedback": "GEMINI_API_KEY missing on server."}
 
-    pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    pil_img.thumbnail((800, 800))
-
     if scan_pass == "sidewall":
+        pil_img = enhance_sidewall_for_ocr(image_bytes, max_dim=1100)
         instruction = (
-            "You are gating a live smartphone scanner reading a tyre SIDEWALL.\n"
-            "Set ok=true ONLY if a tyre sidewall is visible and the stamped tyre size code "
-            "(e.g. 185/65 R15, 100/80-17, 2.50-16, 10.00 R20) is readable.\n"
-            "If NOT readable, set ok=false and give a 5-8 word camera instruction "
-            "(e.g. 'Move closer to stamped size text', 'Reduce glare — tilt phone slightly', 'Center sidewall lettering in box')."
+            "You are gating a live camera reading embossed lettering on a tyre SIDEWALL.\n"
+            "Set ok=true ONLY if you can ACTUALLY READ every digit of the stamped tyre size code in the photo "
+            "and transcribe it accurately into detected_size_preview.\n"
+            "NEVER guess a size from memory. If the raised rubber numbers are blurry, too far away, dark, or cut off, "
+            "set ok=false, detected_size_preview=null, and give a 5-8 word tip "
+            "(e.g. 'Move closer to size numbers', 'Tilt phone slightly to light raised text', 'Center size marking inside box')."
         )
     else:
+        pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        pil_img.thumbnail((850, 850))
         instruction = (
             "You are gating a live smartphone scanner inspecting tyre TREAD GROOVES.\n"
             "Set ok=true ONLY if a tyre tread face is clearly visible in focus with grooves/blocks measurable.\n"
@@ -635,17 +676,26 @@ def verify_live_frame_with_gemini(image_bytes: bytes, scan_pass: str = "tread", 
             "(e.g. 'Point directly at tyre tread grooves', 'Turn on flash or move to light', 'Move closer to tread channels')."
         )
 
-    prompt = instruction + '\nReturn ONLY JSON: {"ok": true/false, "feedback": "<short coaching>", "detected_size_preview": "<size or null>"}'
+    prompt = instruction + '\nReturn ONLY JSON: {"ok": true/false, "feedback": "<short coaching>", "detected_size_preview": "<EXACT transcribed size or null>"}'
     client = genai.Client(api_key=key)
     for model_name in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
         try:
             resp = client.models.generate_content(
                 model=model_name,
                 contents=[prompt, pil_img],
-                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.1),
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.05),
             )
             parsed = json.loads(resp.text or "{}")
             if isinstance(parsed, dict) and "ok" in parsed:
+                if scan_pass == "sidewall" and parsed.get("ok"):
+                    preview = str(parsed.get("detected_size_preview") or "").strip().upper()
+                    norm = parse_tyre_size(preview)
+                    if not preview or not norm.get("valid"):
+                        parsed["ok"] = False
+                        parsed["detected_size_preview"] = None
+                        parsed["feedback"] = "Size digits unclear — move closer & angle light across rubber."
+                    else:
+                        parsed["detected_size_preview"] = norm["canonical"]
                 parsed["model_used"] = model_name
                 return parsed
         except Exception:
@@ -668,6 +718,8 @@ def inspect_tyre_dual_pass(
     coin_present: bool = False,
     px_per_mm: float | None = None,
     api_key: str = "",
+    vehicle_group: str = "",
+    wheel_position: str = "",
 ) -> dict:
     key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     if not key:
@@ -675,34 +727,50 @@ def inspect_tyre_dual_pass(
 
     contents = []
     scale_hint = (
-        "CALIBRATION REFERENCE: An Indian ₹5 coin (23.0 mm diameter) is present in the tread photo"
+        "CALIBRATION REFERENCE: An Indian ₹5 coin (23.0 mm diameter) is present in Photo 1"
         + (f" (~{px_per_mm} px/mm)." if px_per_mm else ".")
-        + " Anchor your tread groove depth estimates strictly against the coin thickness/diameter and any visible 1.6 mm TWI bars.\n"
+        + " Anchor tread depth strictly against the coin and visible TWI bars.\n"
         if coin_present
-        else "Anchor tread depth against visible Tread Wear Indicator (TWI) bars (1.6 mm on cars/trucks, 1.0 mm on 2-wheelers) and standard groove geometry.\n"
+        else "Anchor tread depth against visible Tread Wear Indicator (TWI) bars (1.6 mm cars/trucks, 1.0 mm 2-wheelers) and groove geometry.\n"
+    )
+
+    vg_clean = (vehicle_group or "").strip().upper()
+    vg_desc = VEHICLE_GROUP_LABELS.get(vg_clean, "Any Vehicle Segment")
+    pos_clause = f" Wheel position: {wheel_position.upper()}." if wheel_position else ""
+
+    sw_clause = (
+        "IMAGES PROVIDED:\n"
+        "- Image 1: Tyre TREAD face (use for groove depths, wear pattern, and tread defects).\n"
+        "- Image 2: Original SIDEWALL photo.\n"
+        "- Image 3: High-contrast CLAHE-enhanced version of the SAME sidewall photo to make black embossed rubber letters easier to read.\n"
+        if sidewall_bytes
+        else "IMAGE PROVIDED: Image 1 is the tyre tread/overall photo (no separate sidewall photo provided).\n"
     )
 
     prompt = (
-        "You are a senior automotive tyre inspection engineer analyzing smartphone photos of a used tyre in India.\n"
-        "You may receive 1 photo (tread/overall) or 2 photos (Photo 1 = Tread Face, Photo 2 = Sidewall Markings).\n"
-        "Read the EXACT sidewall tyre size for ANY vehicle segment (moped like 2.50-16, auto 4.00-8, scooter 90/90-12, "
-        "bike 100/80-17, superbike 180/55 ZR17, car 185/65 R15, SUV 265/65 R17, luxury/Porsche 305/30 R21, LCV 185 R14 LT, "
-        "truck/bus 10.00 R20 or 295/80 R22.5, tractor 13.6-28, or OTR/forklift).\n"
+        "You are a precision automotive tyre OCR & inspection engineer in India.\n"
+        f"VEHICLE CONTEXT SELECTED BY DEALER: {vg_desc}.{pos_clause}\n"
+        + sw_clause
         + scale_hint
-        + "Also inspect for anti-fraud red flags: excessive glossy silicone tyre shine hiding dry rot, non-factory hand-regrooved channels, "
-        "or buffed/missing DOT serial codes.\n\n"
+        + "CRITICAL ANTI-HALLUCINATION OCR RULES FOR TYRE SIZE & BRAND:\n"
+        "1. Read embossed text carefully even if curved along the rim arc or upside-down.\n"
+        "2. Transcribe ONLY characters physically stamped on the tyre sidewall in the photo (exact width, slash, aspect ratio, R/ZR/- construction, and rim diameter — e.g. digits followed by / and rim code, or inch format).\n"
+        "3. NEVER guess, assume, or default to a popular tyre size from memory! If the sidewall size digits are not clearly legible in the photo (or no sidewall is shown), set size_raw to null and size_confidence to 'Unreadable'.\n"
+        "4. Similarly, if the DOT 4-digit week/year code is not clearly legible, set dot_week and dot_year to null.\n"
+        "5. Check for anti-fraud red flags: excessive glossy silicone shine hiding dry rot, hand-regrooved channels, or buffed-off DOT codes.\n\n"
         f"Valid wear_class values: {json.dumps(list(WEAR_MULTIPLIERS.keys()))}\n"
         f"Valid defect_class values: {json.dumps(list(DEFECT_MULTIPLIERS.keys()))}\n\n"
         "Return ONLY raw JSON with these exact keys:\n"
         "{\n"
-        '  "size_raw": "<exact size stamped on sidewall e.g. 185/65 R15 or null if unreadable>",\n'
+        '  "size_raw": "<EXACT transcribed sidewall size string in UPPERCASE, or null if not clearly legible>",\n'
+        '  "size_confidence": "<High|Medium|Unreadable>",\n'
         '  "vehicle_segment_hint": "<Moped|Three-Wheeler|Scooter|Motorcycle|Superbike|Passenger Car|SUV / MPV|Luxury / Sports|LCV|Commercial Truck / Bus|Tractor|OTR / Industrial|null>",\n'
-        '  "brand_name": "<brand e.g. MRF, Michelin, Apollo, CEAT, Pirelli or Unknown>",\n'
-        '  "brand_model": "<model pattern e.g. ZVTV, Primacy 4 ST, Pilot Sport 4S or empty>",\n'
-        '  "load_speed_rating": "<e.g. 88H, 54P, 152/148K or empty>",\n'
+        '  "brand_name": "<EXACT brand stamped on sidewall in UPPERCASE or UNKNOWN>",\n'
+        '  "brand_model": "<model pattern in UPPERCASE or empty string>",\n'
+        '  "load_speed_rating": "<e.g. 88H, 52P, 152/148K or empty string>",\n'
         '  "tread_type": "<H/T|A/T|M/T|Sport|Commercial>",\n'
-        '  "dot_week": <integer 1-52 if visible else null>,\n'
-        '  "dot_year": <4-digit integer year if visible else null>,\n'
+        '  "dot_week": <integer 1-52 if clearly legible else null>,\n'
+        '  "dot_year": <4-digit integer year if clearly legible else null>,\n'
         '  "inner_mm": <float inner shoulder groove depth in mm>,\n'
         '  "center_mm": <float center groove depth in mm>,\n'
         '  "outer_mm": <float outer shoulder groove depth in mm>,\n'
@@ -711,7 +779,7 @@ def inspect_tyre_dual_pass(
         '  "defect_class": "<one of the valid defect_class values>",\n'
         '  "fraud_flags": ["<list any detected red flags or empty list []>"],\n'
         '  "confidence": "<High|Medium|Low>",\n'
-        '  "inspection_notes": "<2 concise technical sentences describing groove wear, sidewall state, and markings>"\n'
+        '  "inspection_notes": "<2 concise technical sentences describing groove wear and what sidewall markings were clearly visible>"\n'
         "}"
     )
 
@@ -721,9 +789,11 @@ def inspect_tyre_dual_pass(
     contents.append(tread_img)
 
     if sidewall_bytes:
-        sw_img = Image.open(io.BytesIO(sidewall_bytes)).convert("RGB")
-        sw_img.thumbnail((1280, 1280))
-        contents.append(sw_img)
+        sw_orig = Image.open(io.BytesIO(sidewall_bytes)).convert("RGB")
+        sw_orig.thumbnail((1600, 1600))
+        sw_enh = enhance_sidewall_for_ocr(sidewall_bytes, max_dim=1600)
+        contents.append(sw_orig)
+        contents.append(sw_enh)
 
     client = genai.Client(api_key=key)
     last_err = "Unknown error"
@@ -732,17 +802,24 @@ def inspect_tyre_dual_pass(
             response = client.models.generate_content(
                 model=model_name,
                 contents=contents,
-                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.1),
             )
             parsed = json.loads(response.text or "{}")
             if isinstance(parsed, dict) and "center_mm" in parsed:
                 raw_sz = parsed.get("size_raw")
-                if raw_sz:
-                    norm = parse_tyre_size(raw_sz)
-                    parsed["size"] = norm["canonical"] if norm.get("valid") else raw_sz
+                sz_conf = str(parsed.get("size_confidence") or "Medium")
+                if raw_sz and str(raw_sz).strip().lower() not in ("null", "none", "unknown", "") and sz_conf != "Unreadable":
+                    norm = parse_tyre_size(str(raw_sz))
+                    parsed["size"] = norm["canonical"] if norm.get("valid") else str(raw_sz).strip().upper()
                 else:
                     parsed["size"] = None
-                parsed["brand_tier"] = classify_brand_tier(parsed.get("brand_name", ""))
+                    parsed["size_confidence"] = "Unreadable"
+
+                bname = str(parsed.get("brand_name") or "UNKNOWN").strip().upper()
+                bmodel = str(parsed.get("brand_model") or "").strip().upper()
+                parsed["brand_name"] = bname
+                parsed["brand_model"] = bmodel
+                parsed["brand_tier"] = classify_brand_tier(bname)
                 parsed["model_used"] = model_name
                 if not isinstance(parsed.get("fraud_flags"), list):
                     parsed["fraud_flags"] = []
@@ -891,15 +968,10 @@ def get_set_multiplier(category: str, quantity: int) -> tuple[float, str]:
 
 
 # ==============================================================================
-# 5. 5-FOLD CV-GATED ML RESIDUAL MODEL & LIVE VALIDATION ANALYTICS (STEP 7A)
+# 5. 5-FOLD CV-GATED ML RESIDUAL MODEL & LIVE VALIDATION ANALYTICS
 # ==============================================================================
 
 def _fit_cv_gated_residual_on_rows(rows: list[dict]) -> tuple[dict, list[dict]]:
-    """
-    Runs 5-Fold Cross-Validation gating on trade_in_feedback rows with real dealer quotes.
-    Activates Ridge ML residual adjustments ONLY when samples >= 12 AND out-of-fold
-    CV MAE strictly beats the raw engineering formula MAE.
-    """
     status = {
         "active": False,
         "samples": 0,
@@ -1047,19 +1119,12 @@ def fetch_feedback_rows(supabase_url: str = "", supabase_key: str = "", limit: i
 
 
 def train_residual_ml_model(supabase_url: str = "", supabase_key: str = "") -> dict:
-    """5-Fold CV-Gated Continuous Learning Loop on Supabase trade_in_feedback."""
     rows = fetch_feedback_rows(supabase_url, supabase_key, limit=1000)
     status, _ = _fit_cv_gated_residual_on_rows(rows)
     return status
 
 
 def compute_validation_analytics(supabase_url: str = "", supabase_key: str = "", rows: list[dict] | None = None) -> dict:
-    """
-    Computes live ground-truth validation metrics from Supabase trade_in_feedback:
-    1. Vision Depth Accuracy: AI-estimated mm vs. physical Vernier caliper mm (MAE, RMSE, R², Coin vs Uncalibrated).
-    2. Pricing Accuracy: Base Formula vs. 5-Fold CV ML out-of-fold predictions (MAE, RMSE, R², segment breakdown).
-    3. Fleet Diagnostics & CPCB EPR totals across all logged scans.
-    """
     all_rows = rows if rows is not None else fetch_feedback_rows(supabase_url, supabase_key, limit=1000)
     ml_status, quote_points = _fit_cv_gated_residual_on_rows(all_rows)
     ml_public = {k: v for k, v in ml_status.items() if k != "model"}
