@@ -20,3 +20,24 @@ date,size,category,daily_mrp,oem_mm,legal_mm,weight_kg,retread,rss4_inr_kg,scrap
 2026-12-13,8.25-16 (Medium Commercial Truck),Commercial,14800.0,13.0,1.6,28.0,Yes,278.0,42.1,AI_Model_Estimate
 2026-12-13,10.00 R20 (Heavy Truck / Bus),Commercial,22500.0,15.0,1.6,52.0,Yes,278.0,42.1,AI_Model_Estimate
 2026-12-13,295/80 R22.5 (Highway Radial Bus),Commercial,24000.0,15.5,1.6,56.0,Yes,278.0,42.1,AI_Verified_Web
+2026-12-14,90/90-12 (Scooter),Two-Wheeler,1490.0,5.5,1.0,2.8,No,278.0,42.1,AI_Verified_Web
+2026-12-14,90/100-10 (Scooter),Two-Wheeler,1357.0,5.5,1.0,2.6,No,278.0,42.1,AI_Verified_Web
+2026-12-14,80/100-18 (Commuter Bike),Two-Wheeler,1804.0,6.0,1.0,3.4,No,278.0,42.1,AI_Verified_Web
+2026-12-14,100/90-17 (Street Bike 125-160cc),Two-Wheeler,2414.0,6.5,1.0,4.2,No,278.0,42.1,AI_Verified_Web
+2026-12-14,140/70-17 (Performance Bike),Two-Wheeler,3997.0,6.5,1.0,5.4,No,278.0,42.1,AI_Verified_Web
+2026-12-14,145/80 R12 (Entry Hatchback),Passenger Car,3289.0,7.5,1.6,6.2,No,278.0,42.1,AI_Verified_Web
+2026-12-14,155/80 R13 (Compact Hatchback),Passenger Car,4169.0,7.8,1.6,6.8,No,278.0,42.1,AI_Verified_Web
+2026-12-14,165/80 R14 (Hatchback / Swift),Passenger Car,4219.0,8.0,1.6,7.4,No,278.0,42.1,AI_Verified_Web
+2026-12-14,175/65 R15 (Premium Hatch / Sedan),Passenger Car,5809.0,8.0,1.6,7.8,No,278.0,42.1,AI_Verified_Web
+2026-12-14,185/65 R15 (Sedan / Compact),Passenger Car,5979.0,8.0,1.6,8.2,No,278.0,42.1,AI_Verified_Web
+2026-12-14,195/55 R16 (Premium Hatch / i20),Passenger Car,7319.0,8.0,1.6,8.5,No,278.0,42.1,AI_Verified_Web
+2026-12-14,195/65 R15 (Mid-Size Sedan),Passenger Car,6569.0,8.0,1.6,8.6,No,278.0,42.1,AI_Verified_Web
+2026-12-14,205/65 R16 (Compact SUV / MPV),SUV / MPV,7219.0,8.5,1.6,10.2,No,278.0,42.1,AI_Verified_Web
+2026-12-14,215/60 R17 (Mid-Size SUV / Creta),SUV / MPV,9269.0,8.5,1.6,11.4,No,278.0,42.1,AI_Verified_Web
+2026-12-14,235/65 R17 (Full-Size SUV / XUV),SUV / MPV,10779.0,9.0,1.6,13.5,No,278.0,42.1,AI_Verified_Web
+2026-12-14,265/65 R17 (Heavy SUV / Fortuner),SUV / MPV,14259.0,9.5,1.6,16.0,Yes,278.0,42.1,AI_Verified_Web
+2026-12-14,185 R14 LT (Light Commercial Van),Commercial,6400.0,10.5,1.6,12.5,Yes,278.0,42.1,AI_Model_Estimate
+2026-12-14,7.00-15 LT (Mini Truck / Ace),Commercial,8200.0,11.5,1.6,16.5,Yes,278.0,42.1,AI_Model_Estimate
+2026-12-14,8.25-16 (Medium Commercial Truck),Commercial,14800.0,13.0,1.6,28.0,Yes,278.0,42.1,AI_Model_Estimate
+2026-12-14,10.00 R20 (Heavy Truck / Bus),Commercial,22500.0,15.0,1.6,52.0,Yes,278.0,42.1,AI_Model_Estimate
+2026-12-14,295/80 R22.5 (Highway Radial Bus),Commercial,24000.0,15.5,1.6,56.0,Yes,278.0,42.1,AI_Verified_Web
