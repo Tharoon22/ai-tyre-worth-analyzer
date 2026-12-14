@@ -3,11 +3,23 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from scripts.inventory_service import (
+    adjust_new_stock,
+    classify_used_tyre_intake,
+    enrich_position_diagnostics,
+    finalize_dealer_bill,
+    list_new_inventory,
+    list_recent_bills,
+    list_used_inventory,
+    match_exact_stock,
+    receive_new_stock,
+    update_used_tyre_status,
+)
 from scripts.valuation_engine import (
     DEFECT_MULTIPLIERS,
     INTERNAL_MULTIPLIERS,
@@ -23,7 +35,7 @@ from scripts.valuation_engine import (
     verify_live_frame_with_gemini,
 )
 
-app = FastAPI(title="AI Tyre Worth Analyzer", version="2.1")
+app = FastAPI(title="AI Tyre Worth Analyzer — Dealer OS", version="3.0")
 
 STATIC_DIR = Path("static")
 STATIC_DIR.mkdir(exist_ok=True)
@@ -35,6 +47,14 @@ _cache: dict[str, Any] = {
     "catalog": None,
     "market_df": None,
     "ml_state": None,
+}
+
+VEHICLE_GROUP_DEFAULT_CAT = {
+    "2W": "Motorcycle",
+    "3W": "Three-Wheeler",
+    "4W": "Passenger Car",
+    "MULTI": "Commercial Truck / Bus",
+    "LOOSE": None,
 }
 
 
@@ -70,19 +90,19 @@ def serve_manifest():
     return JSONResponse(
         {
             "name": "AI Tyre Worth Analyzer",
-            "short_name": "TyreWorth AI",
+            "short_name": "TyreWorth OS",
             "start_url": "/",
             "display": "standalone",
             "background_color": "#0f172a",
             "theme_color": "#0f172a",
-            "description": "Universal Live AI Tyre Scanner & 3-Tier Circular Valuation",
+            "description": "Dealer Tyre Inspection, Circular Inventory & Multi-Wheel Billing",
         }
     )
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "version": "3.0"}
 
 
 @app.post("/api/refresh")
@@ -153,6 +173,8 @@ def get_validation_analytics():
     return compute_validation_analytics(_env("SUPABASE_URL"), _env("SUPABASE_KEY"))
 
 
+# ==================== VISION GATE & DUAL-PASS INSPECTION ====================
+
 @app.post("/api/gate")
 async def gate_live_frame(
     file: UploadFile = File(...),
@@ -197,6 +219,8 @@ async def inspect_photos(
     tread_file: UploadFile = File(...),
     sidewall_file: UploadFile | None = File(None),
     coin_present: bool = Form(False),
+    vehicle_group: str = Form(""),
+    wheel_position: str = Form(""),
 ):
     tread_bytes = await tread_file.read()
     if not tread_bytes:
@@ -217,11 +241,18 @@ async def inspect_photos(
     if "error" in ai_res:
         raise HTTPException(status_code=502, detail=ai_res["error"])
 
+    vg = vehicle_group.strip().upper()
+    if not ai_res.get("vehicle_segment_hint") and vg in VEHICLE_GROUP_DEFAULT_CAT:
+        ai_res["vehicle_segment_hint"] = VEHICLE_GROUP_DEFAULT_CAT[vg]
+    ai_res["wheel_position"] = wheel_position
+
     return {
         "ai": ai_res,
         "photo_metrics": metrics,
     }
 
+
+# ==================== VALUATION + 3-GATE INTAKE + EXACT STOCK MATCH ====================
 
 class EvaluateRequest(BaseModel):
     size: str
@@ -237,11 +268,14 @@ class EvaluateRequest(BaseModel):
     defect_class: str = "None"
     internal_check: str = "Clean / Visual Only"
     hint_category: str | None = None
+    vehicle_group: str = ""
+    wheel_position: str = ""
     tread_type: str = "H/T"
     scale_calibrated: bool = False
     ai_confidence: str = "Medium"
     fraud_flags: list[str] = []
     photo_metrics: dict | None = None
+    include_stock_match: bool = True
 
 
 @app.post("/api/evaluate")
@@ -250,6 +284,9 @@ def evaluate_tyre(req: EvaluateRequest):
         raise HTTPException(status_code=400, detail="Tyre size is required.")
 
     catalog, market_df, ml_state = get_cached_state()
+    vg = req.vehicle_group.strip().upper()
+    hint_cat = req.hint_category or VEHICLE_GROUP_DEFAULT_CAT.get(vg)
+
     result = evaluate_tyre_worth(
         size=req.size,
         brand_tier=req.brand_tier,
@@ -266,7 +303,7 @@ def evaluate_tyre(req: EvaluateRequest):
         catalog=catalog,
         quantity=req.quantity,
         brand_model=req.brand_model,
-        hint_category=req.hint_category,
+        hint_category=hint_cat,
         tread_type=req.tread_type,
         scale_calibrated=req.scale_calibrated,
         ai_confidence=req.ai_confidence,
@@ -277,10 +314,202 @@ def evaluate_tyre(req: EvaluateRequest):
         supabase_key=_env("SUPABASE_KEY"),
         auto_register=True,
     )
+
+    result = enrich_position_diagnostics(
+        result,
+        vehicle_group=vg,
+        wheel_position=req.wheel_position,
+        inner_mm=req.inner_mm,
+        center_mm=req.center_mm,
+        outer_mm=req.outer_mm,
+    )
+    result["intake"] = classify_used_tyre_intake(
+        result,
+        wear_class=req.wear_class,
+        defect_class=req.defect_class,
+        internal_check=req.internal_check,
+        wheel_position=req.wheel_position,
+    )
+
+    if req.include_stock_match:
+        result["stock_match"] = match_exact_stock(
+            size=result["size"],
+            min_tread_pct=0.0,
+            supabase_url=_env("SUPABASE_URL"),
+            supabase_key=_env("SUPABASE_KEY"),
+        )
+
     if result.get("auto_discovered"):
         _cache["ts"] = 0.0
     return result
 
+
+# ==================== SHOP INVENTORY (NEW + USED + RETREAD + SCRAP) ====================
+
+@app.get("/api/inventory/new")
+def api_list_new_inventory(size: str = "", in_stock_only: bool = False):
+    rows = list_new_inventory(
+        size=size,
+        in_stock_only=in_stock_only,
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+    low_stock = sum(
+        1 for r in rows if int(r.get("qty_in_stock") or 0) <= int(r.get("min_stock_alert") or 2)
+    )
+    total_units = sum(int(r.get("qty_in_stock") or 0) for r in rows)
+    return {"rows": rows, "total_skus": len(rows), "total_units": total_units, "low_stock_count": low_stock}
+
+
+class ReceiveNewStockRequest(BaseModel):
+    size: str
+    brand: str
+    model: str = ""
+    category: str = ""
+    load_speed_rating: str = ""
+    dot_week: int | None = None
+    dot_year: int | None = None
+    qty_add: int = 1
+    min_stock_alert: int = 2
+    dealer_cost_inr: float = 0
+    selling_price_inr: float = 0
+
+
+@app.post("/api/inventory/new/receive")
+def api_receive_new_stock(req: ReceiveNewStockRequest):
+    if not req.size.strip() or not req.brand.strip():
+        raise HTTPException(status_code=400, detail="Size and Brand are required.")
+    ok, res = receive_new_stock(
+        size=req.size,
+        brand=req.brand,
+        model=req.model,
+        qty_add=req.qty_add,
+        dealer_cost_inr=req.dealer_cost_inr,
+        selling_price_inr=req.selling_price_inr,
+        category=req.category,
+        load_speed_rating=req.load_speed_rating,
+        dot_week=req.dot_week,
+        dot_year=req.dot_year,
+        min_stock_alert=req.min_stock_alert,
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+    if not ok:
+        raise HTTPException(status_code=500, detail=str(res))
+    return {"ok": True, "item": res}
+
+
+class AdjustNewStockRequest(BaseModel):
+    item_id: int
+    qty_delta: int | None = None
+    selling_price_inr: float | None = None
+    dealer_cost_inr: float | None = None
+
+
+@app.post("/api/inventory/new/adjust")
+def api_adjust_new_stock(req: AdjustNewStockRequest):
+    ok, res = adjust_new_stock(
+        item_id=req.item_id,
+        qty_delta=req.qty_delta,
+        selling_price_inr=req.selling_price_inr,
+        dealer_cost_inr=req.dealer_cost_inr,
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+    if not ok:
+        raise HTTPException(status_code=500, detail=str(res))
+    return {"ok": True, "item": res}
+
+
+@app.get("/api/inventory/used")
+def api_list_used_inventory(
+    status: str = "",
+    size: str = "",
+    min_tread_pct: float = Query(0.0, ge=0.0, le=100.0),
+):
+    return list_used_inventory(
+        status=status,
+        size=size,
+        min_tread_pct=min_tread_pct,
+        run_sweeper=True,
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+
+
+class UsedStatusRequest(BaseModel):
+    item_id: int
+    new_status: str
+    sold_price_inr: float | None = None
+    reason: str = ""
+
+
+@app.post("/api/inventory/used/status")
+def api_update_used_status(req: UsedStatusRequest):
+    ok, res = update_used_tyre_status(
+        item_id=req.item_id,
+        new_status=req.new_status,
+        sold_price_inr=req.sold_price_inr,
+        reason=req.reason,
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+    if not ok:
+        raise HTTPException(status_code=500, detail=str(res))
+    return {"ok": True, "item": res}
+
+
+@app.get("/api/inventory/match")
+def api_match_exact_stock(
+    size: str,
+    min_tread_pct: float = Query(0.0, ge=0.0, le=100.0),
+):
+    if not size.strip():
+        raise HTTPException(status_code=400, detail="Size is required.")
+    return match_exact_stock(
+        size=size,
+        min_tread_pct=min_tread_pct,
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+
+
+# ==================== CONSOLIDATED MULTI-WHEEL BILLING ====================
+
+class FinalizeBillRequest(BaseModel):
+    shop_name: str = ""
+    customer_name: str = ""
+    customer_phone: str = ""
+    vehicle_reg: str = ""
+    vehicle_layout: str = "4-Wheeler"
+    default_intent: str = "NEW"
+    wheels: list[dict[str, Any]]
+
+
+@app.post("/api/bills/finalize")
+def api_finalize_bill(req: FinalizeBillRequest):
+    ok, res = finalize_dealer_bill(
+        req.model_dump(),
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+    if not ok:
+        raise HTTPException(status_code=500, detail=str(res))
+    _cache["ts"] = 0.0
+    return {"ok": True, "bill": res}
+
+
+@app.get("/api/bills")
+def api_list_bills(limit: int = Query(30, ge=1, le=200)):
+    rows = list_recent_bills(
+        limit=limit,
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_key=_env("SUPABASE_KEY"),
+    )
+    return {"rows": rows}
+
+
+# ==================== GROUND-TRUTH FEEDBACK LOGGER ====================
 
 class FeedbackRequest(BaseModel):
     size: str
