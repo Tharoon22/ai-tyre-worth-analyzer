@@ -35,7 +35,7 @@ from scripts.valuation_engine import (
     verify_live_frame_with_gemini,
 )
 
-app = FastAPI(title="AI Tyre Worth Analyzer — Dealer OS", version="3.0")
+app = FastAPI(title="AI Tyre Worth Analyzer — Dealer OS", version="3.1")
 
 STATIC_DIR = Path("static")
 STATIC_DIR.mkdir(exist_ok=True)
@@ -102,7 +102,7 @@ def serve_manifest():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "3.0"}
+    return {"status": "ok", "version": "3.1"}
 
 
 @app.post("/api/refresh")
@@ -230,6 +230,9 @@ async def inspect_photos(
     if sidewall_bytes is not None and len(sidewall_bytes) == 0:
         sidewall_bytes = None
 
+    vg = vehicle_group.strip().upper()
+    pos = wheel_position.strip().upper()
+
     metrics = compute_image_quality_metrics(tread_bytes, detect_coin=coin_present)
     ai_res = inspect_tyre_dual_pass(
         tread_bytes=tread_bytes,
@@ -237,14 +240,15 @@ async def inspect_photos(
         coin_present=coin_present,
         px_per_mm=metrics.get("px_per_mm"),
         api_key=_env("GEMINI_API_KEY"),
+        vehicle_group=vg,
+        wheel_position=pos,
     )
     if "error" in ai_res:
         raise HTTPException(status_code=502, detail=ai_res["error"])
 
-    vg = vehicle_group.strip().upper()
     if not ai_res.get("vehicle_segment_hint") and vg in VEHICLE_GROUP_DEFAULT_CAT:
         ai_res["vehicle_segment_hint"] = VEHICLE_GROUP_DEFAULT_CAT[vg]
-    ai_res["wheel_position"] = wheel_position
+    ai_res["wheel_position"] = pos
 
     return {
         "ai": ai_res,
@@ -288,7 +292,7 @@ def evaluate_tyre(req: EvaluateRequest):
     hint_cat = req.hint_category or VEHICLE_GROUP_DEFAULT_CAT.get(vg)
 
     result = evaluate_tyre_worth(
-        size=req.size,
+        size=req.size.strip().upper(),
         brand_tier=req.brand_tier,
         inner_mm=req.inner_mm,
         center_mm=req.center_mm,
@@ -302,7 +306,7 @@ def evaluate_tyre(req: EvaluateRequest):
         ml_state=ml_state,
         catalog=catalog,
         quantity=req.quantity,
-        brand_model=req.brand_model,
+        brand_model=req.brand_model.strip().upper(),
         hint_category=hint_cat,
         tread_type=req.tread_type,
         scale_calibrated=req.scale_calibrated,
@@ -481,7 +485,7 @@ class FinalizeBillRequest(BaseModel):
     customer_name: str = ""
     customer_phone: str = ""
     vehicle_reg: str = ""
-    vehicle_layout: str = "4-Wheeler"
+    vehicle_layout: str = "4-WHEELER"
     default_intent: str = "NEW"
     wheels: list[dict[str, Any]]
 
