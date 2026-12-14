@@ -4,13 +4,17 @@
     marketRows: [],
     vehicleGroup: "4W",
     includeSpare: false,
-    multiConfig: { frontAxles: 1, rearAxles: ["dual"] }, // 'dual' = 4W, 'single' = 2W
+    multiConfig: { frontAxles: 1, rearAxles: ["dual"] },
     looseSlots: ["LOOSE-1"],
-    defaultIntent: "NEW", // NEW | USED | CASH_ONLY
+    defaultIntent: "NEW",
     activeWheelPos: null,
-    wheels: {}, // map[pos] -> wheel inspection record
+    wheels: {},
     finalizedBill: null,
+    billLocked: false,
+    billSubmitting: false,
     printTargetBill: null,
+    printFromHistory: false,
+    awaitingPostPrintPrompt: false,
     invSubTab: "NEW",
     newStockRows: [],
     usedStockCache: { rows: [], counts: {} },
@@ -32,6 +36,36 @@
   const $ = (id) => document.getElementById(id);
   const fmtINR = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function setAreaLoading(overlayId, show, title, sub) {
+    const el = $(overlayId);
+    if (!el) return;
+    el.classList.toggle("hidden", !show);
+    if (show && title) {
+      const t = el.querySelector(".lo-title");
+      if (t) t.textContent = title;
+    }
+    if (show && sub) {
+      const s = el.querySelector(".lo-sub");
+      if (s) s.textContent = sub;
+    }
+  }
+
+  function bindAutoUppercase() {
+    document.querySelectorAll('input[data-caps="upper"]').forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const start = inp.selectionStart;
+        const end = inp.selectionEnd;
+        const up = inp.value.toUpperCase();
+        if (inp.value !== up) {
+          inp.value = up;
+          if (typeof start === "number" && typeof end === "number") {
+            try { inp.setSelectionRange(start, end); } catch (_) {}
+          }
+        }
+      });
+    });
+  }
 
   function populateSelect(el, items) {
     el.innerHTML = "";
@@ -55,6 +89,51 @@
       $("mlStatusPill").className = "pill info";
       $("mlStatusPill").textContent = `CV ML Learning (${ml.samples}/${minN} quotes)`;
     }
+  }
+
+  function resetFinalizeButtonUI() {
+    const btn = $("btnFinalizeBill");
+    if (state.billLocked && state.finalizedBill) {
+      btn.disabled = true;
+      btn.className = "btn btn-locked";
+      btn.textContent = `Locked: ${state.finalizedBill.bill_code} Saved`;
+      $("btnStartNextJob").classList.remove("hidden");
+    } else {
+      btn.disabled = false;
+      btn.className = "btn btn-green";
+      btn.textContent = "Finalize Bill & Update Inventory";
+      $("btnStartNextJob").classList.add("hidden");
+    }
+  }
+
+  function resetJobForNextVehicle() {
+    stopCamera();
+    state.wheels = {};
+    state.activeWheelPos = null;
+    state.finalizedBill = null;
+    state.billLocked = false;
+    state.billSubmitting = false;
+    state.treadBlob = null;
+    state.sidewallBlob = null;
+    state.looseSlots = ["LOOSE-1"];
+
+    // Clear per-customer fields (keep saved Shop Name)
+    $("vehicleRegInput").value = "";
+    $("custNameInput").value = "";
+    $("custPhoneInput").value = "";
+    $("billSavedBanner").classList.add("hidden");
+    $("billStatusPill").className = "pill info";
+    $("billStatusPill").textContent = "Draft Estimate";
+    $("scannerCard").classList.add("hidden");
+    $("postScanPrompt").classList.add("hidden");
+    $("aiInspectionBox").classList.add("hidden");
+    $("treadPreview").style.display = "none";
+    $("sidewallPreview").style.display = "none";
+
+    resetFinalizeButtonUI();
+    renderVehicleMap();
+    renderWheelTabs();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function defaultSizeForVehicle(vg, pos) {
@@ -276,12 +355,16 @@
   }
 
   async function selectWheelPosition(pos, openScanner) {
+    if (state.billLocked && openScanner) {
+      if (confirm(`Bill ${state.finalizedBill.bill_code} is already finalized & locked. Start a fresh scan for the next vehicle?`)) {
+        resetJobForNextVehicle();
+      } else {
+        return;
+      }
+    }
+
     state.activeWheelPos = pos;
     const wh = ensureWheelObject(pos);
-    state.finalizedBill = null;
-    $("billSavedBanner").classList.add("hidden");
-    $("billStatusPill").className = "pill info";
-    $("billStatusPill").textContent = "Draft Estimate";
 
     renderVehicleMap();
     renderWheelTabs();
@@ -290,6 +373,7 @@
     $("scannerTitle").textContent = `Scanning Wheel: ${pos}`;
     $("postScanPrompt").classList.add("hidden");
     $("aiInspectionBox").classList.add("hidden");
+    $("sizeInput").classList.remove("needs-check");
 
     if (openScanner) {
       $("scannerCard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -351,8 +435,8 @@
 
   function syncEditorToWheel(wh) {
     wh.intent = $("wheelIntentOverride").value;
-    wh.size = $("sizeInput").value.trim() || wh.size;
-    const bm = $("brandModelInput").value.trim();
+    wh.size = $("sizeInput").value.trim().toUpperCase() || wh.size;
+    const bm = $("brandModelInput").value.trim().toUpperCase();
     const parts = bm.split(/\s+/);
     wh.brand = parts[0] || wh.brand || "";
     wh.brand_model = parts.slice(1).join(" ");
@@ -373,15 +457,16 @@
     if (!wh) return;
 
     $("btnRecalcWheel").disabled = true;
-    $("btnRecalcWheel").textContent = "Evaluating & Checking Shop Stock...";
+    $("btnRecalcWheel").innerHTML = `<span class="spinner spinner-dark"></span> Calculating Valuation &amp; Stock...`;
+    setAreaLoading("wheelLoadingOverlay", true, `Evaluating ${pos} (${wh.size})...`);
 
     try {
       const ai = wh.ai_result || {};
       const pm = wh.photo_metrics || null;
       const payload = {
-        size: wh.size,
+        size: wh.size.toUpperCase(),
         brand_tier: wh.brand_tier,
-        brand_model: [wh.brand, wh.brand_model].filter(Boolean).join(" ").trim(),
+        brand_model: [wh.brand, wh.brand_model].filter(Boolean).join(" ").trim().toUpperCase(),
         quantity: 1,
         inner_mm: wh.inner_mm,
         center_mm: wh.center_mm,
@@ -418,12 +503,12 @@
         const skus = wh.stock_match.new_stock || [];
         if (skus.length > 0) {
           wh.new_sku_id = skus[0].id;
-          wh.replacement_label = `${skus[0].brand} ${skus[0].model || ""} (${skus[0].size})`.trim();
+          wh.replacement_label = `${skus[0].brand} ${skus[0].model || ""} (${skus[0].size})`.trim().toUpperCase();
           wh.replacement_price_inr = Number(skus[0].selling_price_inr || data.live_mrp);
           wh.replacement_cost_inr = Number(skus[0].dealer_cost_inr || 0);
         } else {
           wh.new_sku_id = null;
-          wh.replacement_label = `New Tyre ${data.size}`;
+          wh.replacement_label = `NEW TYRE ${data.size}`;
           wh.replacement_price_inr = Number(data.live_mrp || 0);
           wh.replacement_cost_inr = Math.round(Number(data.live_mrp || 0) * 0.84);
         }
@@ -439,6 +524,7 @@
     } catch (err) {
       alert("Valuation error: " + err.message);
     } finally {
+      setAreaLoading("wheelLoadingOverlay", false);
       $("btnRecalcWheel").disabled = false;
       $("btnRecalcWheel").textContent = "Update Valuation & Stock Check for This Wheel";
     }
@@ -559,7 +645,7 @@
       sel.appendChild(customOpt);
 
       sel.value = wh.new_sku_id && skus.some((x) => x.id === wh.new_sku_id) ? String(wh.new_sku_id) : "CUSTOM";
-      $("newRepLabel").value = wh.replacement_label || `New Tyre (${wh.size})`;
+      $("newRepLabel").value = (wh.replacement_label || `NEW TYRE (${wh.size})`).toUpperCase();
       $("newRepPrice").value = Math.round(Number(wh.replacement_price_inr || (wh.evaluation ? wh.evaluation.live_mrp : 0)));
     } else if (wh.intent === "USED") {
       const minPct = Number(wh.used_min_tread_filter || 0);
@@ -598,7 +684,7 @@
           const item = list.find((x) => x.id === uid);
           if (!item) return;
           wh.used_stock_id = item.id;
-          wh.replacement_label = `Used [${item.stock_tag}] ${item.brand} ${item.brand_model || ""} (Grade ${item.grade}, ${item.rem_life_pct}% tread)`.trim();
+          wh.replacement_label = `USED [${item.stock_tag}] ${item.brand} ${item.brand_model || ""} (GRADE ${item.grade}, ${item.rem_life_pct}% TREAD)`.trim().toUpperCase();
           wh.replacement_price_inr = Number(item.selling_price_inr || 0);
           wh.replacement_cost_inr = Number(item.buyback_cost_inr || 0);
           $("usedRepPrice").value = Math.round(wh.replacement_price_inr);
@@ -639,15 +725,15 @@
       totalEpr += Number((ev.epr || {}).recoverable_rubber_kg || 0);
 
       const repLabel = wh.intent === "CASH_ONLY"
-        ? "Cash Buyback Only"
-        : (wh.intent === "INSPECT_ONLY" ? "Inspection Only" : (wh.replacement_label || `${wh.intent} ${wh.size}`));
+        ? "CASH BUYBACK ONLY"
+        : (wh.intent === "INSPECT_ONLY" ? "INSPECTION ONLY" : (wh.replacement_label || `${wh.intent} ${wh.size}`).toUpperCase());
 
       lines.push({
         wheel_position: wh.pos,
         size: wh.size,
         category: ev.category,
-        brand: wh.brand || "Unknown",
-        brand_model: wh.brand_model || "",
+        brand: (wh.brand || "UNKNOWN").toUpperCase(),
+        brand_model: (wh.brand_model || "").toUpperCase(),
         intent: wh.intent,
         inner_mm: wh.inner_mm,
         center_mm: wh.center_mm,
@@ -688,7 +774,7 @@
       shop_name: $("shopNameInput").value.trim(),
       customer_name: $("custNameInput").value.trim(),
       customer_phone: $("custPhoneInput").value.trim(),
-      vehicle_reg: $("vehicleRegInput").value.trim(),
+      vehicle_reg: $("vehicleRegInput").value.trim().toUpperCase(),
       vehicle_layout: $("vehicleLayoutSummary").textContent || state.vehicleGroup,
       total_replacement_inr: totalRep,
       total_trade_credit_inr: totalCred,
@@ -732,34 +818,40 @@
       $("billNetTotal").textContent = "₹0";
     }
     $("billProfitSub").textContent = `Dealer Est. Margin: ${fmtINR(b.est_dealer_profit_inr)}`;
+    resetFinalizeButtonUI();
   }
 
+  // Single-press protected Finalize & Update Inventory
   async function finalizeBill() {
+    if (state.billLocked || state.billSubmitting) return;
+
     const wheelsArr = Object.values(state.wheels).filter((w) => w.evaluation);
     if (!wheelsArr.length) {
       alert("Scan or add at least one wheel before finalizing.");
       return;
     }
 
+    state.billSubmitting = true;
     const shopName = $("shopNameInput").value.trim();
     if (shopName) localStorage.setItem("atw_shop_name", shopName);
 
     $("btnFinalizeBill").disabled = true;
-    $("btnFinalizeBill").textContent = "Finalizing & Updating Inventory...";
+    $("btnFinalizeBill").innerHTML = `<span class="spinner spinner-dark"></span> Finalizing &amp; Updating...`;
+    setAreaLoading("billLoadingOverlay", true);
 
     try {
       const payload = {
         shop_name: shopName,
         customer_name: $("custNameInput").value.trim(),
         customer_phone: $("custPhoneInput").value.trim(),
-        vehicle_reg: $("vehicleRegInput").value.trim(),
+        vehicle_reg: $("vehicleRegInput").value.trim().toUpperCase(),
         vehicle_layout: $("vehicleLayoutSummary").textContent || state.vehicleGroup,
         default_intent: state.defaultIntent,
         wheels: wheelsArr.map((w) => ({
           wheel_position: w.pos,
-          size: w.size,
-          brand: w.brand || "Unknown",
-          brand_model: w.brand_model || "",
+          size: w.size.toUpperCase(),
+          brand: (w.brand || "UNKNOWN").toUpperCase(),
+          brand_model: (w.brand_model || "").toUpperCase(),
           inner_mm: w.inner_mm,
           center_mm: w.center_mm,
           outer_mm: w.outer_mm,
@@ -772,7 +864,7 @@
           custom_credit_inr: w.custom_credit_inr !== null && w.custom_credit_inr !== "" ? Number(w.custom_credit_inr) : null,
           new_sku_id: w.intent === "NEW" ? w.new_sku_id : null,
           used_stock_id: w.intent === "USED" ? w.used_stock_id : null,
-          replacement_label: w.replacement_label,
+          replacement_label: (w.replacement_label || "").toUpperCase(),
           replacement_price_inr: Number(w.replacement_price_inr || 0),
           replacement_cost_inr: Number(w.replacement_cost_inr || 0),
           scale_calibrated: Boolean(w.photo_metrics && w.photo_metrics.scale_calibrated),
@@ -788,29 +880,47 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Bill finalization failed");
 
+      data.bill.shop_name = shopName || data.bill.shop_name;
+      data.bill.customer_name = $("custNameInput").value.trim() || data.bill.customer_name;
+
       state.finalizedBill = data.bill;
+      state.billLocked = true;
       $("billStatusPill").className = "pill ok";
-      $("billStatusPill").textContent = `Saved: ${data.bill.bill_code}`;
+      $("billStatusPill").textContent = `Saved & Locked: ${data.bill.bill_code}`;
 
       const tags = (data.bill.line_items || [])
         .filter((l) => l.incoming_stock_tag)
         .map((l) => `${l.wheel_position}→${l.incoming_stock_tag} (${l.intake_status})`);
       $("billSavedBanner").classList.remove("hidden");
       $("billSavedBanner").innerHTML =
-        `<strong>Bill ${esc(data.bill.bill_code)} Finalized &amp; Synced to Supabase!</strong><br>` +
+        `<strong>Bill ${esc(data.bill.bill_code)} Finalized &amp; Inventory Updated (Locked against duplicate updates)</strong><br>` +
         (tags.length ? `Incoming Stock Tagged: ${esc(tags.join(" | "))}` : "Inspection recorded.");
     } catch (err) {
       alert("Error finalizing bill: " + err.message);
     } finally {
-      $("btnFinalizeBill").disabled = false;
-      $("btnFinalizeBill").textContent = "Finalize Bill & Update Inventory";
+      state.billSubmitting = false;
+      setAreaLoading("billLoadingOverlay", false);
+      resetFinalizeButtonUI();
     }
   }
 
-  // ==================== 4. DUAL PLAIN B&W A4 PRINTOUT (CUSTOMER vs DEALER COPY) ====================
-  function openPrintModal(billObj) {
+  // ==================== 4. DUAL PLAIN B&W A4 PRINTOUT + POST-PRINT CONFIRM ====================
+  function openPrintModal(billObj, fromHistory) {
+    state.printFromHistory = Boolean(fromHistory);
     state.printTargetBill = billObj || state.finalizedBill || buildLiveBillPreview();
     $("printModal").classList.remove("hidden");
+  }
+
+  function showPostPrintPromptIfNeeded() {
+    if (!state.awaitingPostPrintPrompt) return;
+    state.awaitingPostPrintPrompt = false;
+    if (state.printFromHistory) return;
+
+    const code = state.finalizedBill ? state.finalizedBill.bill_code : "this draft";
+    $("nextJobModalText").textContent = state.billLocked
+      ? `Bill ${code} is saved and printed. Can we close this vehicle and clear the screen for the next one?`
+      : "Printout finished (note: you have not clicked 'Finalize Bill & Update Inventory' yet). Do you want to close this screen and start the next vehicle?";
+    $("nextJobModal").classList.remove("hidden");
   }
 
   function renderAndPrintA4(copyType) {
@@ -820,7 +930,7 @@
 
     const isDealer = copyType === "DEALER";
     const lines = b.line_items || [];
-    const shop = b.shop_name || "TYRE DEALERSHIP & INSPECTION CENTER";
+    const shop = b.shop_name || "Tyre Dealership & Inspection Center";
     const dt = new Date(b.created_at || Date.now()).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
     const netAbs = Math.abs(Number(b.net_settlement_inr || 0));
     const netHeading = b.settlement_type === "SHOP_PAYOUT"
@@ -942,8 +1052,16 @@
       </div>
     `;
 
+    state.awaitingPostPrintPrompt = !state.printFromHistory;
     window.print();
+    setTimeout(() => {
+      if (state.awaitingPostPrintPrompt && document.visibilityState === "visible") {
+        showPostPrintPromptIfNeeded();
+      }
+    }, 1200);
   }
+
+  window.addEventListener("afterprint", showPostPrintPromptIfNeeded);
 
   // ==================== 5. LIVE AI-GATED CAMERA & PHOTO UPLOAD ====================
   async function startCamera() {
@@ -1059,11 +1177,11 @@
     return new Promise((resolve) => {
       const video = $("videoEl");
       const canvas = document.createElement("canvas");
-      const scale = Math.min(1, 1200 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+      const scale = Math.min(1, 1400 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
       canvas.width = Math.round((video.videoWidth || 640) * scale);
       canvas.height = Math.round((video.videoHeight || 480) * scale);
       canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.88);
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
     });
   }
 
@@ -1099,7 +1217,7 @@
   async function triggerServerGate() {
     state.gateInFlight = true;
     state.lastGateTs = Date.now();
-    $("hudMessage").textContent = state.scanPass === "tread" ? "AI verifying tread grooves..." : "AI reading sidewall size & DOT...";
+    $("hudMessage").innerHTML = `<span class="spinner"></span> ${state.scanPass === "tread" ? "AI verifying tread grooves..." : "AI reading embossed sidewall size..."}`;
 
     try {
       const blob = await captureFullFrameBlob();
@@ -1144,12 +1262,12 @@
       state.steadyFrames = 0;
       $("passBadge").textContent = "Pass 2/2: Sidewall Size & DOT";
       $("btnSkipSidewall").classList.remove("hidden");
-      $("hudMessage").textContent = "Tread OK! Pan to SIDEWALL size & DOT (or tap Skip Sidewall)";
+      $("hudMessage").textContent = "Tread OK! Move close to SIDEWALL size numbers (or tap Skip Sidewall)";
     } else {
       state.sidewallBlob = blob;
       showPreview($("sidewallPreview"), blob);
       $("sidewallStatusText").textContent = sizePreview ? `Sidewall OK (${sizePreview})` : "Sidewall: Locked OK";
-      $("hudMessage").textContent = "Analyzing wheel with Gemini Vision...";
+      $("hudMessage").innerHTML = `<span class="spinner"></span> Analyzing wheel with Gemini Vision...`;
       stopCamera();
       await runFullPhotoInspection(state.treadBlob, state.sidewallBlob);
     }
@@ -1160,10 +1278,18 @@
     if (!pos) return;
     const wh = ensureWheelObject(pos);
 
-    $("scanStateBadge").textContent = "Analyzing...";
+    $("scanStateBadge").innerHTML = `<span class="spinner" style="width:11px;height:11px;border-width:2px;"></span> Analyzing`;
     $("aiInspectionBox").classList.remove("hidden");
     $("aiInspectionBox").className = "alert info";
-    $("aiInspectionBox").textContent = `Running OpenCV & Gemini Vision for ${pos}...`;
+    $("aiInspectionBox").innerHTML = `<span class="inline-loader"><span class="spinner"></span> Running OpenCV CLAHE sidewall enhancement &amp; Gemini Vision for ${esc(pos)}...</span>`;
+    setAreaLoading(
+      "scannerLoadingOverlay",
+      true,
+      `Analyzing ${pos} Tyre Photos...`,
+      sidewallBlob
+        ? "Boosting embossed sidewall contrast (CLAHE) + reading size, DOT & 3-zone tread depths"
+        : "Measuring 3-zone tread groove depths & wear pattern"
+    );
 
     try {
       const fd = new FormData();
@@ -1183,10 +1309,17 @@
       wh.photo_metrics = pm;
       wh.scanned = true;
 
-      if (ai.size) wh.size = ai.size;
+      const sizeReadOk = Boolean(ai.size && ai.size_confidence !== "Unreadable");
+      if (sizeReadOk) {
+        wh.size = String(ai.size).toUpperCase();
+        $("sizeInput").classList.remove("needs-check");
+      } else {
+        $("sizeInput").classList.add("needs-check");
+      }
+
       if (ai.brand_tier) wh.brand_tier = ai.brand_tier;
-      if (ai.brand_name && ai.brand_name !== "Unknown") wh.brand = ai.brand_name;
-      if (ai.brand_model) wh.brand_model = ai.brand_model;
+      if (ai.brand_name && ai.brand_name !== "UNKNOWN") wh.brand = String(ai.brand_name).toUpperCase();
+      if (ai.brand_model) wh.brand_model = String(ai.brand_model).toUpperCase();
       if (typeof ai.inner_mm === "number") wh.inner_mm = Number(ai.inner_mm.toFixed(1));
       if (typeof ai.center_mm === "number") wh.center_mm = Number(ai.center_mm.toFixed(1));
       if (typeof ai.outer_mm === "number") wh.outer_mm = Number(ai.outer_mm.toFixed(1));
@@ -1198,26 +1331,40 @@
       loadWheelIntoEditor(wh);
 
       const coinTxt = pm.scale_calibrated ? ` | ₹5 Coin Calibrated (${pm.px_per_mm} px/mm)` : "";
-      $("aiInspectionBox").className = "alert success";
-      $("aiInspectionBox").innerHTML =
-        `<strong>${esc(pos)} Scanned (${esc(ai.confidence || "Medium")} via ${esc(ai.model_used || "Gemini")})</strong><br>` +
-        `Size: <strong>${esc(wh.size)}</strong> | Sharpness: ${pm.sharpness}${esc(coinTxt)}<br>` +
-        `${esc(ai.inspection_notes || "")}`;
+      if (sizeReadOk) {
+        $("aiInspectionBox").className = "alert success";
+        $("aiInspectionBox").innerHTML =
+          `<strong>${esc(pos)} Scanned (${esc(ai.confidence || "Medium")} via ${esc(ai.model_used || "Gemini")})</strong><br>` +
+          `Sidewall Size Read: <strong>${esc(wh.size)}</strong> | Sharpness: ${pm.sharpness}${esc(coinTxt)}<br>` +
+          `${esc(ai.inspection_notes || "")}`;
+      } else {
+        $("aiInspectionBox").className = "alert warn";
+        $("aiInspectionBox").innerHTML =
+          `<strong>Tread Measured — Please Verify Tyre Size Below</strong><br>` +
+          `Sidewall numbers were too faint/dark to read with certainty (no size guessed). Enter or confirm the exact tyre size in Section 2 and tap <em>Update Valuation</em>.<br>` +
+          `${esc(ai.inspection_notes || "")}`;
+      }
       $("scanStateBadge").textContent = "Locked";
 
+      setAreaLoading("scannerLoadingOverlay", false);
       await evaluateWheel(pos);
 
-      $("postScanPromptText").textContent = `${pos} (${wh.size}) locked! Do you want to scan another wheel or complete the scan?`;
+      $("postScanPromptText").textContent = sizeReadOk
+        ? `${pos} (${wh.size}) locked! Scan another wheel or complete scan?`
+        : `${pos} tread locked (verify size below). Scan another wheel or complete scan?`;
       $("postScanPrompt").classList.remove("hidden");
     } catch (err) {
       $("aiInspectionBox").className = "alert danger";
       $("aiInspectionBox").textContent = `AI Inspection Error: ${err.message}`;
       $("scanStateBadge").textContent = "Error";
+    } finally {
+      setAreaLoading("scannerLoadingOverlay", false);
     }
   }
 
   // ==================== 6. UNIFIED SHOP INVENTORY TAB ====================
   async function loadShopInventory() {
+    setAreaLoading("invLoadingOverlay", true);
     try {
       const [newRes, usedRes, billsRes] = await Promise.all([
         fetch("/api/inventory/new"),
@@ -1246,6 +1393,8 @@
       renderInventorySubView();
     } catch (_) {
       $("newStockBody").innerHTML = '<tr><td colspan="7">Could not load inventory.</td></tr>';
+    } finally {
+      setAreaLoading("invLoadingOverlay", false);
     }
   }
 
@@ -1340,19 +1489,19 @@
       $("recentBillsBody").querySelectorAll("button[data-bidx]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const b = state.recentBills[parseInt(btn.dataset.bidx, 10)];
-          if (b) openPrintModal(b);
+          if (b) openPrintModal(b, true);
         });
       });
     }
   }
 
   async function runWalkinSearch() {
-    const sz = $("invSearchSize").value.trim();
+    const sz = $("invSearchSize").value.trim().toUpperCase();
     if (!sz) return;
     const minT = $("invSearchMinTread").value;
     const box = $("walkinMatchBox");
     box.classList.remove("hidden");
-    box.innerHTML = `<div class="alert info">Searching exact stock for ${esc(sz)}...</div>`;
+    box.innerHTML = `<div class="alert info"><span class="inline-loader"><span class="spinner"></span> Searching exact stock for ${esc(sz)}...</span></div>`;
 
     try {
       const res = await fetch(`/api/inventory/match?size=${encodeURIComponent(sz)}&min_tread_pct=${encodeURIComponent(minT)}`);
@@ -1380,6 +1529,7 @@
 
   // ==================== 7. MARKET FEED & ACCURACY/ML TABS ====================
   async function loadMarket() {
+    setAreaLoading("marketLoadingOverlay", true);
     try {
       const res = await fetch("/api/market");
       const data = await res.json();
@@ -1387,6 +1537,8 @@
       renderMarketTable("");
     } catch (_) {
       $("marketTableBody").innerHTML = '<tr><td colspan="5">Could not load market feed.</td></tr>';
+    } finally {
+      setAreaLoading("marketLoadingOverlay", false);
     }
   }
 
@@ -1442,6 +1594,7 @@
   }
 
   async function loadAnalytics() {
+    setAreaLoading("analyticsLoadingOverlay", true);
     try {
       const res = await fetch("/api/analytics");
       const d = await res.json();
@@ -1493,6 +1646,8 @@
     } catch (_) {
       $("anGateBanner").className = "alert danger";
       $("anGateBanner").textContent = "Could not load analytics.";
+    } finally {
+      setAreaLoading("analyticsLoadingOverlay", false);
     }
   }
 
@@ -1530,6 +1685,8 @@
   }
 
   function bindEvents() {
+    bindAutoUppercase();
+
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -1549,11 +1706,7 @@
       btn.addEventListener("click", () => {
         if (Object.keys(state.wheels).length > 0 && state.vehicleGroup !== btn.dataset.veh) {
           if (!confirm("Switch vehicle type and start a fresh scan session?")) return;
-          state.wheels = {};
-          state.activeWheelPos = null;
-          state.finalizedBill = null;
-          stopCamera();
-          $("scannerCard").classList.add("hidden");
+          resetJobForNextVehicle();
         }
         document.querySelectorAll(".veh-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
@@ -1686,6 +1839,10 @@
       renderBillingSummary();
     });
 
+    $("sizeInput").addEventListener("input", () => {
+      $("sizeInput").classList.remove("needs-check");
+    });
+
     $("newSkuSelect").addEventListener("change", () => {
       const wh = state.wheels[state.activeWheelPos];
       if (!wh) return;
@@ -1696,7 +1853,7 @@
         const sku = ((wh.stock_match || {}).new_stock || []).find((x) => String(x.id) === val);
         if (sku) {
           wh.new_sku_id = sku.id;
-          wh.replacement_label = `${sku.brand} ${sku.model || ""} (${sku.size})`.trim();
+          wh.replacement_label = `${sku.brand} ${sku.model || ""} (${sku.size})`.trim().toUpperCase();
           wh.replacement_price_inr = Number(sku.selling_price_inr || 0);
           wh.replacement_cost_inr = Number(sku.dealer_cost_inr || 0);
           $("newRepLabel").value = wh.replacement_label;
@@ -1708,7 +1865,7 @@
 
     $("newRepLabel").addEventListener("input", () => {
       const wh = state.wheels[state.activeWheelPos];
-      if (wh) { wh.replacement_label = $("newRepLabel").value; renderBillingSummary(); }
+      if (wh) { wh.replacement_label = $("newRepLabel").value.toUpperCase(); renderBillingSummary(); }
     });
     $("newRepPrice").addEventListener("input", () => {
       const wh = state.wheels[state.activeWheelPos];
@@ -1738,16 +1895,33 @@
       const wh = state.wheels[state.activeWheelPos];
       if (!wh) return;
       syncEditorToWheel(wh);
-      const res = await fetch(`/api/inventory/match?size=${encodeURIComponent(wh.size)}&min_tread_pct=0`);
-      wh.stock_match = await res.json();
-      renderWheelReplacementPicker(wh);
+      setAreaLoading("wheelLoadingOverlay", true, `Checking Exact Stock for ${wh.size}...`);
+      try {
+        const res = await fetch(`/api/inventory/match?size=${encodeURIComponent(wh.size)}&min_tread_pct=0`);
+        wh.stock_match = await res.json();
+        renderWheelReplacementPicker(wh);
+      } finally {
+        setAreaLoading("wheelLoadingOverlay", false);
+      }
     });
 
     $("btnFinalizeBill").addEventListener("click", finalizeBill);
-    $("btnOpenPrintModal").addEventListener("click", () => openPrintModal(null));
+    $("btnOpenPrintModal").addEventListener("click", () => openPrintModal(null, false));
     $("btnClosePrintModal").addEventListener("click", () => $("printModal").classList.add("hidden"));
     $("btnPrintCustomerCopy").addEventListener("click", () => renderAndPrintA4("CUSTOMER"));
     $("btnPrintDealerCopy").addEventListener("click", () => renderAndPrintA4("DEALER"));
+
+    $("btnStartNextJob").addEventListener("click", () => {
+      $("nextJobModalText").textContent = "Close this completed bill and clear the screen for the next vehicle?";
+      $("nextJobModal").classList.remove("hidden");
+    });
+    $("btnConfirmNextJob").addEventListener("click", () => {
+      $("nextJobModal").classList.add("hidden");
+      resetJobForNextVehicle();
+    });
+    $("btnStayOnJob").addEventListener("click", () => {
+      $("nextJobModal").classList.add("hidden");
+    });
 
     document.querySelectorAll(".inv-sub-btn").forEach((b) => {
       b.addEventListener("click", () => {
@@ -1761,17 +1935,20 @@
     $("btnWalkinSearch").addEventListener("click", runWalkinSearch);
 
     $("btnReceiveNew").addEventListener("click", async () => {
-      const size = $("rnSize").value.trim(), brand = $("rnBrand").value.trim();
+      const size = $("rnSize").value.trim().toUpperCase();
+      const brand = $("rnBrand").value.trim().toUpperCase();
       if (!size || !brand) { alert("Size and Brand are required."); return; }
       $("btnReceiveNew").disabled = true;
-      $("rnStatusMsg").textContent = "Saving new tyre SKU to Supabase...";
+      $("btnReceiveNew").innerHTML = `<span class="spinner spinner-dark"></span> Saving...`;
+      $("rnStatusMsg").innerHTML = `<span class="inline-loader"><span class="spinner"></span> Saving new tyre SKU to Supabase...</span>`;
       try {
         const res = await fetch("/api/inventory/new/receive", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            size, brand,
-            model: $("rnModel").value.trim(),
+            size,
+            brand,
+            model: $("rnModel").value.trim().toUpperCase(),
             qty_add: parseInt($("rnQty").value, 10) || 1,
             dealer_cost_inr: parseFloat($("rnCost").value) || 0,
             selling_price_inr: parseFloat($("rnSell").value) || 0,
@@ -1788,6 +1965,7 @@
         $("rnStatusMsg").textContent = "Error: " + err.message;
       } finally {
         $("btnReceiveNew").disabled = false;
+        $("btnReceiveNew").textContent = "Save Stock";
       }
     });
 
@@ -1795,7 +1973,7 @@
 
     $("btnRefresh").addEventListener("click", async () => {
       $("btnRefresh").disabled = true;
-      $("btnRefresh").textContent = "Syncing...";
+      $("btnRefresh").innerHTML = `<span class="spinner" style="width:12px;height:12px;border-width:2px;"></span> Syncing`;
       try {
         await fetch("/api/refresh", { method: "POST" });
         await loadBootstrap();
