@@ -24,8 +24,12 @@ def _sb_creds(supabase_url: str = "", supabase_key: str = "") -> tuple[str, str]
     return url, key
 
 
+def _up(val: Any) -> str:
+    return str(val or "").strip().upper()
+
+
 def _is_steer_position(wheel_position: str) -> bool:
-    pos = (wheel_position or "").upper()
+    pos = _up(wheel_position)
     return bool(re.match(r"^(S\d|FS|FRONT\s*STEER)", pos))
 
 
@@ -45,11 +49,6 @@ def classify_used_tyre_intake(
       - Gate 1: Structural & anti-fraud tampering check
       - Gate 2: Elastomer DOT age ceiling (5.0 yrs resale, 6.5 yrs retread/expiry)
       - Gate 3: Segment-aware tread cutoff (2W vs Car/SUV vs Commercial/OTR)
-
-    Pricing stays economically aligned with routing:
-      - IN_STOCK      -> Exchange 100% | Cash 85% | Used Sell 1.35x (capped at 72% MRP)
-      - RETREAD_QUEUE -> Exchange 100% of Retread Casing | Cash 85% | Casing Sell 1.25x
-      - SCRAP_BIN     -> Exchange & Cash both anchored to CPCB Scrap Rubber Floor
     """
     cat = evaluation.get("category") or "Passenger Car"
     min_mm = float(evaluation.get("min_mm") or 0.0)
@@ -62,7 +61,6 @@ def classify_used_tyre_intake(
     fraud_flags = evaluation.get("fraud_flags") or []
     retread_eligible = tier2_retread > 0.0
 
-    # Gate 1: Structural failure or severe regrooving tampering
     severe_fraud = any("regroov" in str(f).lower() for f in fraud_flags)
     structural_fail = (
         defect_class == "Sidewall Bulge / Cut / Bead Damage"
@@ -81,7 +79,6 @@ def classify_used_tyre_intake(
             "used_selling_price_inr": tier3_scrap,
         }
 
-    # Gate 2: Elastomer DOT Age Limits
     if age_yrs > SHELF_LIFE_MAX_YEARS:
         return {
             "status": "SCRAP_BIN",
@@ -115,7 +112,6 @@ def classify_used_tyre_intake(
             "used_selling_price_inr": tier3_scrap,
         }
 
-    # Gate 3: Segment-Aware Tread Depth & Remaining Life Cutoffs
     if cat in TWO_WHEELER_CATS:
         min_pct_req, min_mm_req = 45.0, 3.0
     elif cat in COMMERCIAL_CATS:
@@ -156,7 +152,6 @@ def classify_used_tyre_intake(
             "used_selling_price_inr": round(used_sell, 0),
         }
 
-    # Below resale cutoff -> check Retread Queue vs Scrap Bin
     if retread_eligible and min_mm >= 2.5:
         ret_credit = round(max(tier3_scrap, tier2_retread), 0)
         return {
@@ -192,11 +187,10 @@ def enrich_position_diagnostics(
     center_mm: float = 5.0,
     outer_mm: float = 5.0,
 ) -> dict:
-    """Adds wheel-position-specific automotive context and steer-axle advisories."""
     diag = evaluation.get("diagnostics") or {}
     all_diags = list(diag.get("all_diagnoses") or [])
-    vg = (vehicle_group or "").upper()
-    pos = (wheel_position or "").upper()
+    vg = _up(vehicle_group)
+    pos = _up(wheel_position)
     steer_warning = False
 
     if vg == "2W" or evaluation.get("category") in TWO_WHEELER_CATS:
@@ -233,7 +227,7 @@ def enrich_position_diagnostics(
     diag["all_diagnoses"] = all_diags
     if all_diags:
         diag["primary_diagnosis"] = all_diags[0]
-    diag["wheel_position"] = wheel_position or "Unspecified"
+    diag["wheel_position"] = pos or "UNSPECIFIED"
     diag["steer_axle_warning"] = steer_warning
     evaluation["diagnostics"] = diag
     return evaluation
@@ -244,10 +238,6 @@ def enrich_position_diagnostics(
 # ==============================================================================
 
 def sweep_expired_used_stock(supabase_url: str = "", supabase_key: str = "") -> dict:
-    """
-    Scans all IN_STOCK used tyres and automatically moves any tyre whose DOT age
-    has crossed 6.5 years into SCRAP_BIN so expired rubber is never sold.
-    """
     url, key = _sb_creds(supabase_url, supabase_key)
     if not url or not key:
         return {"checked": 0, "expired_moved": 0}
@@ -305,7 +295,7 @@ def list_new_inventory(
         params = ["select=*", "order=size.asc,brand.asc", "limit=1000"]
         if size.strip():
             parsed = parse_tyre_size(size)
-            canon = parsed["canonical"] if parsed.get("valid") else size.strip()
+            canon = parsed["canonical"] if parsed.get("valid") else _up(size)
             params.append(f"size=eq.{requests.utils.quote(canon)}")
         if in_stock_only:
             params.append("qty_in_stock=gt.0")
@@ -338,10 +328,12 @@ def receive_new_stock(
         return False, "Missing Supabase credentials."
 
     parsed = parse_tyre_size(size)
-    canon = parsed["canonical"] if parsed.get("valid") else size.strip()
+    canon = parsed["canonical"] if parsed.get("valid") else _up(size)
     inferred_cat = category or infer_specs_from_geometry(parsed)["category"]
-    clean_brand = brand.strip()
-    clean_model = model.strip()
+    clean_brand = _up(brand)
+    clean_model = _up(model)
+    clean_rating = _up(load_speed_rating)
+    qty_int = max(1, int(qty_add))
     now_iso = datetime.now(timezone.utc).isoformat()
 
     try:
@@ -357,7 +349,7 @@ def receive_new_stock(
 
         if existing:
             row = existing[0]
-            new_qty = max(0, int(row.get("qty_in_stock") or 0) + int(qty_add))
+            new_qty = max(0, int(row.get("qty_in_stock") or 0) + qty_int)
             patch_payload = {
                 "qty_in_stock": new_qty,
                 "dealer_cost_inr": float(dealer_cost_inr) if dealer_cost_inr > 0 else float(row.get("dealer_cost_inr") or 0),
@@ -365,8 +357,8 @@ def receive_new_stock(
                 "min_stock_alert": int(min_stock_alert),
                 "updated_at": now_iso,
             }
-            if load_speed_rating:
-                patch_payload["load_speed_rating"] = load_speed_rating
+            if clean_rating:
+                patch_payload["load_speed_rating"] = clean_rating
             if dot_week:
                 patch_payload["dot_week"] = int(dot_week)
             if dot_year:
@@ -388,10 +380,10 @@ def receive_new_stock(
             "category": inferred_cat,
             "brand": clean_brand,
             "model": clean_model,
-            "load_speed_rating": load_speed_rating,
+            "load_speed_rating": clean_rating,
             "dot_week": int(dot_week) if dot_week else None,
             "dot_year": int(dot_year) if dot_year else None,
-            "qty_in_stock": max(0, int(qty_add)),
+            "qty_in_stock": qty_int,
             "min_stock_alert": max(0, int(min_stock_alert)),
             "dealer_cost_inr": float(dealer_cost_inr),
             "selling_price_inr": float(selling_price_inr),
@@ -487,13 +479,13 @@ def list_used_inventory(
     canon_filter = ""
     if size.strip():
         parsed = parse_tyre_size(size)
-        canon_filter = (parsed["canonical"] if parsed.get("valid") else size.strip()).upper()
+        canon_filter = (parsed["canonical"] if parsed.get("valid") else _up(size))
 
     filtered = []
     for r in all_rows:
         if status and r.get("status") != status:
             continue
-        if canon_filter and str(r.get("size") or "").upper() != canon_filter:
+        if canon_filter and _up(r.get("size")) != canon_filter:
             continue
         if min_tread_pct > 0 and float(r.get("rem_life_pct") or 0.0) < min_tread_pct:
             continue
@@ -508,13 +500,8 @@ def match_exact_stock(
     supabase_url: str = "",
     supabase_key: str = "",
 ) -> dict:
-    """
-    Exact-size stock lookup for a customer request (e.g. '185/65 R15', >=60% tread).
-    Returns available New SKUs, IN_STOCK Used tyres sorted by tread %, and detects
-    matched axle pairs (depths within ±1.0 mm).
-    """
     parsed = parse_tyre_size(size)
-    canon = parsed["canonical"] if parsed.get("valid") else size.strip()
+    canon = parsed["canonical"] if parsed.get("valid") else _up(size)
 
     new_items = list_new_inventory(size=canon, in_stock_only=True, supabase_url=supabase_url, supabase_key=supabase_key)
     used_bundle = list_used_inventory(
@@ -578,7 +565,7 @@ def update_used_tyre_status(
         if sold_price_inr is not None:
             patch["sold_price_inr"] = float(sold_price_inr)
         if sold_bill_code:
-            patch["sold_bill_code"] = sold_bill_code
+            patch["sold_bill_code"] = _up(sold_bill_code)
 
     try:
         pr = requests.patch(
@@ -604,15 +591,6 @@ def finalize_dealer_bill(
     supabase_url: str = "",
     supabase_key: str = "",
 ) -> tuple[bool, dict | str]:
-    """
-    Finalizes a multi-wheel shop job:
-      1. Computes matched-set trade-in bonuses across wheels of the same exact size.
-      2. Routes each traded-in tyre through the 3-Gate Auto-Stock/Auto-Scrap filter
-         and inserts it into Supabase used_tyre_inventory (generating UT-xxxx tags).
-      3. Deducts selected outgoing New SKU qty or marks outgoing Used UT-xxxx as SOLD.
-      4. Saves the consolidated bill into dealer_bills (generating BILL-xxxx) with
-         both Customer-Copy totals and Dealer-Copy profit breakdown.
-    """
     url, key = _sb_creds(supabase_url, supabase_key)
     if not url or not key:
         return False, "Missing Supabase credentials."
@@ -623,7 +601,7 @@ def finalize_dealer_bill(
 
     size_counts: dict[str, int] = {}
     for w in wheels:
-        intent = (w.get("intent") or "NEW").upper()
+        intent = _up(w.get("intent") or "NEW")
         if intent == "INSPECT_ONLY":
             continue
         ev = w.get("evaluation") or {}
@@ -636,16 +614,16 @@ def finalize_dealer_bill(
                 wheel_position=w.get("wheel_position", ""),
             )
             if intake_preview["status"] == "IN_STOCK":
-                sz = ev.get("size") or w.get("size") or ""
+                sz = _up(ev.get("size") or w.get("size"))
                 size_counts[sz] = size_counts.get(sz, 0) + 1
 
     bill_insert = {
-        "shop_name": bill_req.get("shop_name") or "",
-        "customer_name": bill_req.get("customer_name") or "",
-        "customer_phone": bill_req.get("customer_phone") or "",
-        "vehicle_reg": bill_req.get("vehicle_reg") or "",
-        "vehicle_layout": bill_req.get("vehicle_layout") or "4-Wheeler",
-        "default_intent": bill_req.get("default_intent") or "NEW",
+        "shop_name": _up(bill_req.get("shop_name")),
+        "customer_name": _up(bill_req.get("customer_name")),
+        "customer_phone": _up(bill_req.get("customer_phone")),
+        "vehicle_reg": _up(bill_req.get("vehicle_reg")),
+        "vehicle_layout": _up(bill_req.get("vehicle_layout") or "4-WHEELER"),
+        "default_intent": _up(bill_req.get("default_intent") or "NEW"),
         "wheel_count": len(wheels),
         "total_replacement_inr": 0,
         "total_trade_credit_inr": 0,
@@ -677,11 +655,13 @@ def finalize_dealer_bill(
     processed_lines = []
 
     for w in wheels:
-        intent = (w.get("intent") or "NEW").upper()
-        pos = w.get("wheel_position") or "Wheel"
+        intent = _up(w.get("intent") or "NEW")
+        pos = _up(w.get("wheel_position") or "WHEEL")
         ev = w.get("evaluation") or {}
-        sz = ev.get("size") or w.get("size") or "Unknown"
+        sz = _up(ev.get("size") or w.get("size") or "UNKNOWN")
         cat = ev.get("category") or "Passenger Car"
+        w_brand = _up(w.get("brand") or "UNKNOWN")
+        w_model = _up(w.get("brand_model"))
 
         intake = classify_used_tyre_intake(
             ev,
@@ -714,16 +694,21 @@ def finalize_dealer_bill(
 
         rep_price = 0.0
         rep_cost = 0.0
-        rep_label = "No Replacement (Cash Buyback Only)" if intent == "CASH_ONLY" else "Inspection Only"
+        rep_label = "NO REPLACEMENT (CASH BUYBACK ONLY)" if intent == "CASH_ONLY" else "INSPECTION ONLY"
         outgoing_ref = ""
 
         if intent == "NEW":
             rep_price = round(float(w.get("replacement_price_inr") or ev.get("live_mrp") or 0.0), 0)
             rep_cost = round(float(w.get("replacement_cost_inr") or (rep_price * 0.84)), 0)
-            rep_label = w.get("replacement_label") or f"New Tyre ({sz})"
+            rep_label = _up(w.get("replacement_label") or f"NEW TYRE ({sz})")
             new_sku_id = w.get("new_sku_id")
             if new_sku_id:
-                ok_adj, sku_res = adjust_new_stock(int(new_sku_id), qty_delta=-1, supabase_url=url, supabase_key=key)
+                ok_adj, sku_res = adjust_new_stock(
+                    int(new_sku_id),
+                    qty_delta=-1,
+                    supabase_url=url,
+                    supabase_key=key,
+                )
                 if ok_adj and isinstance(sku_res, dict):
                     outgoing_ref = sku_res.get("sku_code") or f"SKU-{new_sku_id}"
                     if float(sku_res.get("dealer_cost_inr") or 0) > 0:
@@ -732,7 +717,7 @@ def finalize_dealer_bill(
         elif intent == "USED":
             rep_price = round(float(w.get("replacement_price_inr") or 0.0), 0)
             rep_cost = round(float(w.get("replacement_cost_inr") or (rep_price * 0.74)), 0)
-            rep_label = w.get("replacement_label") or f"Used Tyre ({sz})"
+            rep_label = _up(w.get("replacement_label") or f"USED TYRE ({sz})")
             used_stock_id = w.get("used_stock_id")
             if used_stock_id:
                 ok_u, u_res = update_used_tyre_status(
@@ -740,7 +725,7 @@ def finalize_dealer_bill(
                     new_status="SOLD",
                     sold_price_inr=rep_price,
                     sold_bill_code=bill_code,
-                    reason=f"Sold via {bill_code}",
+                    reason=f"Sold via {bill_code} ({pos})",
                     supabase_url=url,
                     supabase_key=key,
                 )
@@ -754,8 +739,8 @@ def finalize_dealer_bill(
             incoming_payload = {
                 "size": sz,
                 "category": cat,
-                "brand": w.get("brand") or "Unknown",
-                "brand_model": w.get("brand_model") or "",
+                "brand": w_brand,
+                "brand_model": w_model,
                 "inner_mm": float(w.get("inner_mm") or 0),
                 "center_mm": float(w.get("center_mm") or 0),
                 "outer_mm": float(w.get("outer_mm") or 0),
@@ -794,8 +779,8 @@ def finalize_dealer_bill(
                 fb_payload = {
                     "size": sz,
                     "category": cat,
-                    "brand": w.get("brand") or "Unknown",
-                    "brand_model": w.get("brand_model") or "",
+                    "brand": w_brand,
+                    "brand_model": w_model,
                     "quantity_set": matched_cnt,
                     "inner_mm": float(w.get("inner_mm") or 0),
                     "center_mm": float(w.get("center_mm") or 0),
@@ -840,8 +825,8 @@ def finalize_dealer_bill(
             "wheel_position": pos,
             "size": sz,
             "category": cat,
-            "brand": w.get("brand") or "Unknown",
-            "brand_model": w.get("brand_model") or "",
+            "brand": w_brand,
+            "brand_model": w_model,
             "intent": intent,
             "inner_mm": float(w.get("inner_mm") or 0),
             "center_mm": float(w.get("center_mm") or 0),
