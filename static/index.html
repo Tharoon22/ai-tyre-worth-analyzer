@@ -29,7 +29,7 @@
       line-height: 1.45;
       padding-bottom: 48px;
     }
-    .container { max-width: 760px; margin: 0 auto; padding: 14px; }
+    .container { max-width: 780px; margin: 0 auto; padding: 14px; }
     header {
       display: flex; justify-content: space-between; align-items: center;
       gap: 10px; margin-bottom: 12px;
@@ -52,13 +52,12 @@
     .pill.bad { color: #fca5a5; border-color: #991b1b; background: rgba(239,68,68,0.14); }
     .pill.info { color: #7dd3fc; border-color: #075985; background: rgba(56,189,248,0.12); }
 
-    .tabs, .mode-switch {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;
-    }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
     .tab-btn, .mode-btn {
-      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      padding: 10px 8px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--surface); color: var(--muted);
-      font-weight: 600; font-size: 0.88rem; cursor: pointer;
+      font-weight: 600; font-size: 0.84rem; cursor: pointer;
     }
     .tab-btn.active, .mode-btn.active {
       background: var(--accent); color: #0b1220; border-color: var(--accent);
@@ -70,7 +69,7 @@
     }
     .card h2 {
       font-size: 1rem; margin: 0 0 10px 0;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     }
     .card h3 { font-size: 0.9rem; margin: 12px 0 8px 0; color: #cbd5e1; }
 
@@ -157,7 +156,7 @@
       border-radius: 10px; padding: 10px;
     }
     .kpi .label { font-size: 0.72rem; color: var(--muted); }
-    .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
     .kpi .sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
 
     .alert {
@@ -165,20 +164,141 @@
       margin-bottom: 10px; border: 1px solid var(--border);
     }
     .alert.danger { background: rgba(239,68,68,0.14); border-color: #991b1b; color: #fecaca; }
+    .alert.warn { background: rgba(245,158,11,0.14); border-color: #92400e; color: #fde68a; }
     .alert.info { background: rgba(56,189,248,0.12); border-color: #075985; color: #e0f2fe; }
     .alert.success { background: rgba(34,197,94,0.12); border-color: #166534; color: #dcfce7; }
 
-    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; margin-top: 6px; }
     th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .neg { color: #fca5a5; }
     .pos { color: #86efac; }
 
+    .chart-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 8px;
+    }
+    .chart-legend {
+      display: flex; flex-wrap: wrap; gap: 12px;
+      font-size: 0.74rem; color: var(--muted); margin-top: 6px;
+    }
+    .dot {
+      display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle;
+    }
     .hidden { display: none !important; }
     .diag-list { margin: 6px 0 0 18px; padding: 0; font-size: 0.85rem; }
     .diag-list li { margin-bottom: 4px; }
-    .table-scroll { overflow-x: auto; max-height: 520px; overflow-y: auto; }
+    .table-scroll { overflow-x: auto; max-height: 480px; overflow-y: auto; }
+
+    /* ==================== PLAIN B&W A4 PRINTABLE INSPECTION SHEET (STEP 7B) ==================== */
+    #printSheet { display: none; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 11mm; }
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        font-family: Arial, Helvetica, sans-serif !important;
+        font-size: 10pt !important;
+        line-height: 1.35 !important;
+      }
+      .container { display: none !important; }
+      #printSheet {
+        display: block !important;
+        color: #000000 !important;
+        background: #ffffff !important;
+      }
+      .p-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 2px solid #000000;
+        padding-bottom: 6px;
+        margin-bottom: 10px;
+      }
+      .p-title { font-size: 15pt; font-weight: 700; letter-spacing: 0.02em; margin: 0; }
+      .p-sub { font-size: 8.5pt; margin: 2px 0 0 0; }
+      .p-meta { text-align: right; font-size: 8.5pt; }
+      .p-section {
+        margin-bottom: 10px;
+        page-break-inside: avoid;
+      }
+      .p-section-title {
+        font-size: 9.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        border-bottom: 1px solid #000000;
+        padding-bottom: 2px;
+        margin: 0 0 6px 0;
+      }
+      .p-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+      .p-grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .p-box {
+        border: 1px solid #000000;
+        padding: 5px 7px;
+      }
+      .p-lbl { font-size: 7.5pt; text-transform: uppercase; }
+      .p-val { font-size: 10.5pt; font-weight: 700; margin-top: 2px; }
+      .p-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 8.8pt;
+      }
+      .p-table th, .p-table td {
+        border: 1px solid #000000;
+        padding: 4px 6px;
+        color: #000000 !important;
+        text-align: left;
+      }
+      .p-table th { font-weight: 700; background: #f2f2f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .p-table td.num, .p-table th.num { text-align: right; }
+      .p-list { margin: 3px 0 0 16px; padding: 0; font-size: 9pt; }
+      .p-list li { margin-bottom: 2px; }
+      .p-quote-banner {
+        border: 2px solid #000000;
+        padding: 8px 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .p-quote-main { font-size: 16pt; font-weight: 700; }
+      .p-sign-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 14px;
+        margin-top: 16px;
+        page-break-inside: avoid;
+      }
+      .p-sign-line {
+        border-top: 1px solid #000000;
+        padding-top: 4px;
+        font-size: 8.5pt;
+        margin-top: 28px;
+      }
+      .p-foot {
+        margin-top: 10px;
+        font-size: 7.5pt;
+        border-top: 1px dashed #000000;
+        padding-top: 4px;
+        display: flex;
+        justify-content: space-between;
+      }
+    }
   </style>
 </head>
 <body>
@@ -186,7 +306,7 @@
     <header>
       <div>
         <h1>AI Tyre Worth Analyzer</h1>
-        <div class="subtitle">Universal Live Scanner + 12-Segment Catalog + 3-Tier Circular Valuation</div>
+        <div class="subtitle">Universal Live Scanner + 12-Segment Catalog + 5-Fold CV ML</div>
       </div>
       <button class="btn btn-sm" id="btnRefresh">Refresh</button>
     </header>
@@ -198,7 +318,8 @@
 
     <div class="tabs">
       <button class="tab-btn active" data-tab="inspect">Inspect &amp; Quote</button>
-      <button class="tab-btn" data-tab="market">Live Market Feed</button>
+      <button class="tab-btn" data-tab="market">Market Feed</button>
+      <button class="tab-btn" data-tab="analytics">Accuracy &amp; ML</button>
     </div>
 
     <!-- ===================== TAB 1: INSPECT & QUOTE ===================== -->
@@ -350,7 +471,7 @@
         <button class="btn btn-primary btn-full" id="btnEvaluate">Calculate Universal Trade-In Worth</button>
       </div>
 
-      <!-- STEP 3: VALUATION, DIAGNOSTICS, ANTI-FRAUD & CPCB EPR -->
+      <!-- STEP 3: VALUATION, DIAGNOSTICS, ANTI-FRAUD, CPCB EPR & PRINT SHEET -->
       <div id="resultsContainer" class="hidden">
         <div id="fraudAlertBox" class="alert danger hidden"></div>
 
@@ -379,6 +500,10 @@
           </div>
 
           <div id="autoDiscoverNotice" class="alert success hidden"></div>
+
+          <button class="btn btn-full" id="btnPrintA4" style="margin-bottom:10px;border-color:#94a3b8;">
+            Print / Save Plain B&amp;W A4 Inspection Sheet
+          </button>
 
           <h3>3-Tier Circular Routing</h3>
           <table>
@@ -491,6 +616,228 @@
         </div>
       </div>
     </section>
+
+    <!-- ===================== TAB 3: ACCURACY & ML VALIDATION (STEP 7A) ===================== -->
+    <section id="tab-analytics" class="hidden">
+      <div class="card">
+        <h2>
+          <span>5-Fold Cross-Validation ML Gate</span>
+          <span class="pill info" id="anGateBadge">Checking...</span>
+        </h2>
+        <div id="anGateBanner" class="alert info">Loading ground-truth validation data from Supabase...</div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="label">Total Logged Scans</div>
+            <div class="val" id="anTotalScans">0</div>
+            <div class="sub" id="anDealerCount">Dealer quotes: 0</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Base Formula MAE</div>
+            <div class="val" id="anBaseMae">--</div>
+            <div class="sub" id="anBaseR2">RMSE: -- | R²: --</div>
+          </div>
+          <div class="kpi">
+            <div class="label">5-Fold CV ML MAE</div>
+            <div class="val" id="anMlMae">--</div>
+            <div class="sub" id="anMlImp">Improvement: --</div>
+          </div>
+        </div>
+
+        <h3>Predicted vs. Actual Dealer Quote (₹)</h3>
+        <div class="chart-box">
+          <div id="quoteScatterBox"></div>
+          <div class="chart-legend">
+            <span><span class="dot" style="background:#94a3b8;"></span>Base Engineering Formula</span>
+            <span><span class="dot" style="background:#22c55e;"></span>5-Fold CV ML Prediction</span>
+            <span>--- Perfect Agreement (y = x)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Vision Tread Depth vs. Vernier Caliper (mm)</span>
+          <span class="pill" id="anDepthCountPill">0 pairs</span>
+        </h2>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="label">Overall Depth MAE</div>
+            <div class="val" id="anDepthMae">--</div>
+            <div class="sub" id="anDepthRmse">RMSE: -- | R²: --</div>
+          </div>
+          <div class="kpi">
+            <div class="label">₹5 Coin Calibrated MAE</div>
+            <div class="val" id="anCalMae">--</div>
+            <div class="sub" id="anCalN">Samples: 0</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Uncalibrated MAE</div>
+            <div class="val" id="anUncalMae">--</div>
+            <div class="sub" id="anUncalN">Samples: 0</div>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <div id="depthScatterBox"></div>
+          <div class="chart-legend">
+            <span><span class="dot" style="background:#38bdf8;"></span>₹5 Coin Scale Calibrated</span>
+            <span><span class="dot" style="background:#f59e0b;"></span>Uncalibrated Vision</span>
+            <span>--- Perfect Agreement (y = x)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Segment Pricing Error &amp; Fleet Rollup</span>
+          <span class="pill info" id="anEprTotalPill">0 kg EPR</span>
+        </h2>
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div>
+            <h3>Error by Vehicle Segment</h3>
+            <table>
+              <thead>
+                <tr><th>Segment</th><th class="num">N</th><th class="num">Base MAE</th><th class="num">ML MAE</th></tr>
+              </thead>
+              <tbody id="anSegmentBody"></tbody>
+            </table>
+          </div>
+          <div>
+            <h3>Top Diagnosed Chassis Faults</h3>
+            <table>
+              <thead>
+                <tr><th>Diagnosed Condition</th><th class="num">Scans</th></tr>
+              </thead>
+              <tbody id="anFaultsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <h3>Recent Validation Logs (Last 25 Scans)</h3>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Size</th>
+                <th class="num">AI mm</th>
+                <th class="num">Vernier</th>
+                <th class="num">Pred ₹</th>
+                <th class="num">Dealer ₹</th>
+              </tr>
+            </thead>
+            <tbody id="anRecentLogsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== PLAIN B&W A4 PRINTABLE INSPECTION SHEET (STEP 7B) ===================== -->
+  <div id="printSheet">
+    <div class="p-header">
+      <div>
+        <h1 class="p-title">TYRE INSPECTION &amp; TRADE-IN VALUATION REPORT</h1>
+        <p class="p-sub">AI Tyre Worth Analyzer — Universal 3-Tier Circular Routing &amp; CPCB Schedule IX Assessment</p>
+      </div>
+      <div class="p-meta">
+        <div><strong>Report ID:</strong> <span id="pReportId">--</span></div>
+        <div><strong>Date:</strong> <span id="pDate">--</span></div>
+        <div><strong>Market Feed:</strong> <span id="pFeed">--</span></div>
+      </div>
+    </div>
+
+    <div class="p-quote-banner">
+      <div>
+        <div class="p-lbl" id="pQuoteTitle">RECOMMENDED FAIR TRADE-IN VALUATION</div>
+        <div class="p-quote-main" id="pQuoteVal">₹0</div>
+        <div style="font-size:8.5pt;" id="pQuoteBand">Fair Negotiation Range: --</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="p-lbl">CIRCULAR ECONOMY ROUTE</div>
+        <div style="font-size:11pt;font-weight:700;" id="pRoute">--</div>
+        <div style="font-size:8.5pt;" id="pSafetyLine">Safety Status: --</div>
+      </div>
+    </div>
+
+    <div class="p-section">
+      <div class="p-section-title">1. Tyre Identification &amp; Physical Specifications</div>
+      <div class="p-grid">
+        <div class="p-box"><div class="p-lbl">Tyre Size</div><div class="p-val" id="pSize">--</div></div>
+        <div class="p-box"><div class="p-lbl">Vehicle Segment</div><div class="p-val" id="pCategory">--</div></div>
+        <div class="p-box"><div class="p-lbl">Brand / Model</div><div class="p-val" id="pBrand">--</div></div>
+        <div class="p-box"><div class="p-lbl">Quantity / Set</div><div class="p-val" id="pQty">--</div></div>
+        <div class="p-box"><div class="p-lbl">DOT Code / Age</div><div class="p-val" id="pDotAge">--</div></div>
+        <div class="p-box"><div class="p-lbl">Live New MRP (1 pc)</div><div class="p-val" id="pMrp">--</div></div>
+        <div class="p-box"><div class="p-lbl">OEM / Legal Depth</div><div class="p-val" id="pOemLegal">--</div></div>
+        <div class="p-box"><div class="p-lbl">Casing Mass (1 pc)</div><div class="p-val" id="pWeight">--</div></div>
+      </div>
+    </div>
+
+    <div class="p-section">
+      <div class="p-section-title">2. 3-Zone Tread Depth Profile &amp; Mechanical Condition</div>
+      <div class="p-grid">
+        <div class="p-box"><div class="p-lbl">Inner / Center / Outer</div><div class="p-val" id="pDepths">--</div></div>
+        <div class="p-box"><div class="p-lbl">Usable Tread Life</div><div class="p-val" id="pLife">--</div></div>
+        <div class="p-box"><div class="p-lbl">Est. Safe Remaining km</div><div class="p-val" id="pSafeKm">--</div></div>
+        <div class="p-box"><div class="p-lbl">Scale Calibration</div><div class="p-val" id="pScale">--</div></div>
+      </div>
+      <table class="p-table" style="margin-top:6px;">
+        <tr>
+          <th>Wear Pattern</th><td id="pWear">--</td>
+          <th>Sidewall / Tread Defects</th><td id="pDefect">--</td>
+        </tr>
+        <tr>
+          <th>Internal Liner Check</th><td id="pInternal">--</td>
+          <th>Anti-Fraud / Tampering</th><td id="pFraud">None Detected</td>
+        </tr>
+      </table>
+      <div style="margin-top:5px;">
+        <strong style="font-size:8.5pt;">CHASSIS &amp; WEAR DIAGNOSTICS:</strong>
+        <ul class="p-list" id="pDiagList"></ul>
+      </div>
+    </div>
+
+    <div class="p-section">
+      <div class="p-section-title">3. 3-Tier Circular Valuation Breakdown &amp; Rupee Waterfall (Per Tyre)</div>
+      <div class="p-grid-2">
+        <table class="p-table">
+          <thead><tr><th>Circular Valuation Tier</th><th class="num">Amount (₹)</th></tr></thead>
+          <tbody id="pTierBody"></tbody>
+        </table>
+        <table class="p-table">
+          <thead><tr><th>Valuation Waterfall Factor</th><th class="num">Impact</th><th class="num">Running</th></tr></thead>
+          <tbody id="pWaterfallBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="p-section">
+      <div class="p-section-title">4. India CPCB Waste Tyre EPR Compliance (Schedule IX, 2022/2024 Rules)</div>
+      <table class="p-table">
+        <tr>
+          <th>Total Lot Mass</th><td id="pEprMass">--</td>
+          <th>Recoverable Elastomer (65%)</th><td id="pEprRubber">--</td>
+          <th>Steel Cord Est. (18%)</th><td id="pEprSteel">--</td>
+        </tr>
+        <tr>
+          <th>Compliance Channel</th><td colspan="3" id="pEprChannel">--</td>
+          <th>Est. CO₂ Saved</th><td id="pEprCo2">--</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="p-sign-grid">
+      <div><div class="p-sign-line">Inspector Name &amp; Signature</div></div>
+      <div><div class="p-sign-line">Dealer / Buyer Verification</div></div>
+      <div><div class="p-sign-line">Vernier Check (mm) / Final Agreed ₹</div></div>
+    </div>
+
+    <div class="p-foot">
+      <span>Generated by AI Tyre Worth Analyzer (Non-binding field inspection estimate; verify bead &amp; inner liner on dismount).</span>
+      <span id="pFootSource">--</span>
+    </div>
   </div>
 
   <script>
@@ -528,6 +875,20 @@
       });
     }
 
+    function updateMlHeaderPill(ml) {
+      const minN = ml.min_samples || 12;
+      if (ml.active) {
+        $("mlStatusPill").className = "pill ok";
+        $("mlStatusPill").textContent = `5-Fold CV ML Active (${ml.samples} quotes | MAE ₹${ml.mae})`;
+      } else if (ml.samples >= minN && ml.cv_ml_mae != null) {
+        $("mlStatusPill").className = "pill warn";
+        $("mlStatusPill").textContent = `CV Gate: Base Formula Wins (${ml.samples} quotes | MAE ₹${ml.base_mae})`;
+      } else {
+        $("mlStatusPill").className = "pill info";
+        $("mlStatusPill").textContent = `CV ML Learning (${ml.samples}/${minN} dealer quotes)`;
+      }
+    }
+
     async function loadBootstrap() {
       try {
         const res = await fetch("/api/bootstrap");
@@ -550,14 +911,7 @@
         populateSelect($("internalInput"), data.internal_checks);
 
         $("catalogPill").textContent = `${data.catalog_count} Catalog Sizes`;
-        const ml = data.ml_status;
-        if (ml.active) {
-          $("mlStatusPill").className = "pill ok";
-          $("mlStatusPill").textContent = `ML Active (${ml.samples} quotes | MAE ₹${ml.mae})`;
-        } else {
-          $("mlStatusPill").className = "pill info";
-          $("mlStatusPill").textContent = `ML Learning (${ml.samples}/10 dealer quotes)`;
-        }
+        updateMlHeaderPill(data.ml_status);
 
         await runEvaluation();
       } catch (err) {
@@ -600,6 +954,183 @@
         : '<tr><td colspan="5">No matching rows found.</td></tr>';
     }
 
+    // ==================== SVG SCATTER PLOT RENDERER (STEP 7A) ====================
+    function renderScatterSVG(containerEl, seriesList, xLabel, yLabel, unitPrefix, unitSuffix) {
+      const allPts = seriesList.flatMap((s) => s.points);
+      if (!allPts.length) {
+        containerEl.innerHTML = `<div style="padding:26px 10px;text-align:center;color:#94a3b8;font-size:0.82rem;">Log real field scans with Vernier caliper / dealer quotes to populate this validation chart.</div>`;
+        return;
+      }
+
+      const W = 520, H = 220;
+      const padL = 52, padR = 16, padT = 14, padB = 34;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      let maxVal = 1;
+      allPts.forEach((p) => {
+        maxVal = Math.max(maxVal, Number(p.x || 0), Number(p.y || 0));
+      });
+      maxVal = maxVal * 1.1;
+
+      const sx = (v) => padL + (Math.max(0, v) / maxVal) * plotW;
+      const sy = (v) => padT + plotH - (Math.max(0, v) / maxVal) * plotH;
+
+      let gridHtml = "";
+      for (let i = 0; i <= 4; i++) {
+        const val = (maxVal / 4) * i;
+        const y = sy(val).toFixed(1);
+        const x = sx(val).toFixed(1);
+        const lbl = unitPrefix ? `${unitPrefix}${Math.round(val)}` : `${val.toFixed(1)}${unitSuffix}`;
+        gridHtml += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
+        gridHtml += `<text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" fill="#94a3b8" font-size="9">${esc(lbl)}</text>`;
+        gridHtml += `<text x="${x}" y="${H - 16}" text-anchor="middle" fill="#94a3b8" font-size="9">${esc(lbl)}</text>`;
+      }
+
+      const diag = `<line x1="${sx(0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(maxVal).toFixed(1)}" y2="${sy(maxVal).toFixed(1)}" stroke="#64748b" stroke-dasharray="4 4" stroke-width="1.2" />`;
+
+      let dotsHtml = "";
+      seriesList.forEach((s) => {
+        s.points.forEach((p) => {
+          const cx = sx(p.x).toFixed(1);
+          const cy = sy(p.y).toFixed(1);
+          dotsHtml += `<circle cx="${cx}" cy="${cy}" r="4.2" fill="${s.color}" fill-opacity="0.88" stroke="#0b1220" stroke-width="1"><title>${esc(p.tip || "")}</title></circle>`;
+        });
+      });
+
+      containerEl.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          ${gridHtml}
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#475569" stroke-width="1" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#475569" stroke-width="1" />
+          ${diag}
+          ${dotsHtml}
+          <text x="${padL + plotW / 2}" y="${H - 3}" text-anchor="middle" fill="#cbd5e1" font-size="10">${esc(xLabel)}</text>
+          <text x="12" y="${padT + plotH / 2}" text-anchor="middle" fill="#cbd5e1" font-size="10" transform="rotate(-90 12 ${padT + plotH / 2})">${esc(yLabel)}</text>
+        </svg>`;
+    }
+
+    async function loadAnalytics() {
+      try {
+        const res = await fetch("/api/analytics");
+        const d = await res.json();
+        const ml = d.ml_status || {};
+        const dm = d.depth_metrics || {};
+        const fs = d.fleet_summary || {};
+
+        updateMlHeaderPill(ml);
+
+        $("anTotalScans").textContent = d.total_scans || 0;
+        $("anDealerCount").textContent = `Dealer quotes: ${ml.samples || 0}/${ml.min_samples || 12}`;
+        $("anBaseMae").textContent = ml.base_mae != null ? fmtINR(ml.base_mae) : "--";
+        $("anBaseR2").textContent = `RMSE: ${ml.base_rmse != null ? fmtINR(ml.base_rmse) : "--"} | R²: ${ml.base_r2 != null ? ml.base_r2 : "--"}`;
+        $("anMlMae").textContent = ml.cv_ml_mae != null ? fmtINR(ml.cv_ml_mae) : "--";
+        $("anMlImp").textContent = ml.cv_ml_mae != null
+          ? `${ml.improvement_pct >= 0 ? "+" : ""}${ml.improvement_pct}% vs Base (R²: ${ml.cv_ml_r2 ?? "--"})`
+          : `Need ${(ml.min_samples || 12) - (ml.samples || 0)} more quotes`;
+
+        $("anGateBanner").textContent = ml.gate_reason || "Waiting for dealer quotes.";
+        if (ml.active) {
+          $("anGateBadge").className = "pill ok";
+          $("anGateBadge").textContent = "CV Passed (Active)";
+          $("anGateBanner").className = "alert success";
+        } else if ((ml.samples || 0) >= (ml.min_samples || 12)) {
+          $("anGateBadge").className = "pill warn";
+          $("anGateBadge").textContent = "CV Held Back";
+          $("anGateBanner").className = "alert warn";
+        } else {
+          $("anGateBadge").className = "pill info";
+          $("anGateBadge").textContent = `Collecting (${ml.samples || 0}/${ml.min_samples || 12})`;
+          $("anGateBanner").className = "alert info";
+        }
+
+        const qPts = d.quote_points || [];
+        renderScatterSVG(
+          $("quoteScatterBox"),
+          [
+            {
+              color: "#94a3b8",
+              points: qPts.map((p) => ({
+                x: p.actual_quote, y: p.base_quote,
+                tip: `${p.size} Base: ${fmtINR(p.base_quote)} vs Actual: ${fmtINR(p.actual_quote)}`
+              }))
+            },
+            {
+              color: "#22c55e",
+              points: qPts.map((p) => ({
+                x: p.actual_quote, y: p.ml_quote,
+                tip: `${p.size} CV ML: ${fmtINR(p.ml_quote)} vs Actual: ${fmtINR(p.actual_quote)}`
+              }))
+            }
+          ],
+          "Actual Dealer Quote (₹)", "Predicted Quote (₹)", "₹", ""
+        );
+
+        $("anDepthCountPill").textContent = `${dm.samples || 0} pairs`;
+        $("anDepthMae").textContent = dm.mae_mm != null ? `${dm.mae_mm} mm` : "--";
+        $("anDepthRmse").textContent = `RMSE: ${dm.rmse_mm != null ? dm.rmse_mm + " mm" : "--"} | R²: ${dm.r2 ?? "--"}`;
+        $("anCalMae").textContent = dm.calibrated_mae_mm != null ? `${dm.calibrated_mae_mm} mm` : "--";
+        $("anCalN").textContent = `Samples: ${dm.calibrated_samples || 0}`;
+        $("anUncalMae").textContent = dm.uncalibrated_mae_mm != null ? `${dm.uncalibrated_mae_mm} mm` : "--";
+        $("anUncalN").textContent = `Samples: ${dm.uncalibrated_samples || 0}`;
+
+        const dPts = d.depth_points || [];
+        renderScatterSVG(
+          $("depthScatterBox"),
+          [
+            {
+              color: "#38bdf8",
+              points: dPts.filter((p) => p.calibrated).map((p) => ({
+                x: p.vernier_mm, y: p.ai_mm,
+                tip: `${p.size} (Coin Cal) AI: ${p.ai_mm} mm vs Vernier: ${p.vernier_mm} mm`
+              }))
+            },
+            {
+              color: "#f59e0b",
+              points: dPts.filter((p) => !p.calibrated).map((p) => ({
+                x: p.vernier_mm, y: p.ai_mm,
+                tip: `${p.size} AI: ${p.ai_mm} mm vs Vernier: ${p.vernier_mm} mm`
+              }))
+            }
+          ],
+          "Vernier Caliper Depth (mm)", "AI Vision Depth (mm)", "", "mm"
+        );
+
+        $("anEprTotalPill").textContent = `${fs.total_epr_rubber_kg || 0} kg EPR Rubber | ${fs.fraud_flagged_scans || 0} Fraud Alerts`;
+        const segs = d.segment_breakdown || [];
+        $("anSegmentBody").innerHTML = segs.length
+          ? segs.map((s) => `
+              <tr>
+                <td>${esc(s.category)}</td>
+                <td class="num">${s.samples}</td>
+                <td class="num">${fmtINR(s.base_mae)}</td>
+                <td class="num">${fmtINR(s.ml_mae)}</td>
+              </tr>`).join("")
+          : '<tr><td colspan="4">No dealer-verified quotes yet.</td></tr>';
+
+        const faults = fs.top_faults || [];
+        $("anFaultsBody").innerHTML = faults.length
+          ? faults.map((f) => `<tr><td>${esc(f.fault)}</td><td class="num">${f.count}</td></tr>`).join("")
+          : '<tr><td colspan="2">No scans logged yet.</td></tr>';
+
+        const logs = d.recent_logs || [];
+        $("anRecentLogsBody").innerHTML = logs.length
+          ? logs.map((l) => `
+              <tr>
+                <td>${esc(l.created_at || "-")}</td>
+                <td><strong>${esc(l.size)}</strong>${l.calibrated ? " (₹5)" : ""}</td>
+                <td class="num">${l.ai_avg_mm}</td>
+                <td class="num">${l.vernier_mm != null ? l.vernier_mm : "-"}</td>
+                <td class="num">${l.final_quote != null ? fmtINR(l.final_quote) : "-"}</td>
+                <td class="num">${l.actual_quote != null ? fmtINR(l.actual_quote) : "-"}</td>
+              </tr>`).join("")
+          : '<tr><td colspan="6">No feedback scans saved yet.</td></tr>';
+      } catch (err) {
+        $("anGateBanner").className = "alert danger";
+        $("anGateBanner").textContent = "Could not load validation analytics.";
+      }
+    }
+
     // ==================== TAB & MODE SWITCHING ====================
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -608,7 +1139,9 @@
         const target = btn.dataset.tab;
         $("tab-inspect").classList.toggle("hidden", target !== "inspect");
         $("tab-market").classList.toggle("hidden", target !== "market");
+        $("tab-analytics").classList.toggle("hidden", target !== "analytics");
         if (target === "market") loadMarket();
+        if (target === "analytics") loadAnalytics();
         if (target !== "inspect" && state.scanning) stopCamera();
       });
     });
@@ -636,7 +1169,8 @@
       try {
         await fetch("/api/refresh", { method: "POST" });
         await loadBootstrap();
-        await loadMarket();
+        if (!$("tab-market").classList.contains("hidden")) await loadMarket();
+        if (!$("tab-analytics").classList.contains("hidden")) await loadAnalytics();
       } finally {
         $("btnRefresh").disabled = false;
         $("btnRefresh").textContent = "Refresh";
@@ -721,7 +1255,6 @@
       $("reticleEl").className = "reticle";
     }
 
-    // Stage 1: On-Phone 15 FPS Sharpness + Brightness + Steadiness Gate
     function computeLocalQuality(video) {
       const canvas = $("workCanvas");
       const w = 160, h = 120;
@@ -1079,7 +1612,7 @@
         <tr><td>Tier 2: Retread Casing</td><td class="num">${fmtINR(r.tier2_retread)}</td></tr>
         <tr><td>Tier 3: Scrap / Pyrolysis Floor</td><td class="num">${fmtINR(r.tier3_scrap)}</td></tr>
         <tr><td>Base Formula Quote</td><td class="num">${fmtINR(r.base_formula_quote)}</td></tr>
-        <tr><td>ML Local Dealer Residual</td><td class="num">${mlSign}${fmtINR(r.ml_residual)}</td></tr>
+        <tr><td>5-Fold CV ML Residual</td><td class="num">${mlSign}${fmtINR(r.ml_residual)}</td></tr>
       `;
 
       $("waterfallBody").innerHTML = (r.waterfall || []).map((w, idx) => {
@@ -1116,7 +1649,91 @@
         `<span style="font-size:0.78rem">Informal dumping penalty avoided under Schedule IX: <strong>${fmtINR(e.illegal_disposal_penalty_inr)}</strong></span>`;
     }
 
+    // ==================== PLAIN B&W A4 PRINT SHEET BUILDER (STEP 7B) ====================
+    function populateAndPrintA4() {
+      const r = state.lastEvaluation;
+      if (!r) return;
+
+      const now = new Date();
+      const idStr = "ATW-" + now.getFullYear().toString().slice(-2) +
+        String(now.getMonth() + 1).padStart(2, "0") +
+        String(now.getDate()).padStart(2, "0") + "-" +
+        String(now.getHours()).padStart(2, "0") +
+        String(now.getMinutes()).padStart(2, "0");
+
+      $("pReportId").textContent = idStr;
+      $("pDate").textContent = now.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+      $("pFeed").textContent = `${r.price_source}${r.snapshot_date ? " (" + r.snapshot_date + ")" : ""}`;
+
+      const qty = r.quantity || 1;
+      $("pQuoteTitle").textContent = qty > 1
+        ? `RECOMMENDED FAIR TRADE-IN VALUATION (${qty} TYRES)`
+        : "RECOMMENDED FAIR TRADE-IN VALUATION (SINGLE TYRE)";
+      $("pQuoteVal").textContent = qty > 1
+        ? `${fmtINR(r.final_total_quote)} (${fmtINR(r.final_predicted_quote)}/tyre)`
+        : fmtINR(r.final_predicted_quote);
+      $("pQuoteBand").textContent = qty > 1
+        ? `Fair Negotiation Range: ${fmtINR(r.negotiation_range_total[0])} – ${fmtINR(r.negotiation_range_total[1])}`
+        : `Fair Negotiation Range: ${fmtINR(r.negotiation_range_single[0])} – ${fmtINR(r.negotiation_range_single[1])}`;
+      $("pRoute").textContent = r.recommended_route;
+      $("pSafetyLine").textContent = `Safety Rating: ${r.diagnostics.safety_status}`;
+
+      const brandTxt = $("brandModelInput").value.trim() || $("brandTierInput").value.split("(")[0].trim();
+      $("pSize").textContent = r.size;
+      $("pCategory").textContent = r.category;
+      $("pBrand").textContent = brandTxt;
+      $("pQty").textContent = `${qty} pc (${r.set_multiplier}x)`;
+      $("pDotAge").textContent = `W${$("dotWeek").value}/${$("dotYear").value} (${r.age_years} yrs)`;
+      $("pMrp").textContent = fmtINR(r.live_mrp);
+      $("pOemLegal").textContent = `${r.oem_mm} mm / ${r.legal_mm} mm`;
+      $("pWeight").textContent = `${r.weight_kg} kg`;
+
+      const pm = state.lastPhotoMetrics;
+      $("pDepths").textContent = `${$("innerMm").value} / ${$("centerMm").value} / ${$("outerMm").value} mm`;
+      $("pLife").textContent = `${r.rem_life_pct}% (Min ${r.min_mm} mm)`;
+      $("pSafeKm").textContent = r.diagnostics.estimated_safe_km > 0
+        ? `~${r.diagnostics.estimated_safe_km.toLocaleString("en-IN")} km`
+        : "0 km (Replace)";
+      $("pScale").textContent = (pm && pm.scale_calibrated) ? `₹5 Coin (${pm.px_per_mm} px/mm)` : "Visual / Manual";
+
+      $("pWear").textContent = $("wearInput").value;
+      $("pDefect").textContent = $("defectInput").value;
+      $("pInternal").textContent = $("internalInput").value;
+      $("pFraud").textContent = (r.fraud_flags && r.fraud_flags.length) ? r.fraud_flags.join("; ") : "None Detected";
+      $("pDiagList").innerHTML = (r.diagnostics.all_diagnoses || []).map((x) => `<li>${esc(x)}</li>`).join("");
+
+      const mlSign = r.ml_residual >= 0 ? "+" : "";
+      $("pTierBody").innerHTML = `
+        <tr><td>Tier 1: Direct Resale</td><td class="num">${fmtINR(r.tier1_resale)}</td></tr>
+        <tr><td>Tier 2: Retread Casing</td><td class="num">${fmtINR(r.tier2_retread)}</td></tr>
+        <tr><td>Tier 3: Scrap / Pyrolysis</td><td class="num">${fmtINR(r.tier3_scrap)}</td></tr>
+        <tr><td>Base Formula Quote</td><td class="num">${fmtINR(r.base_formula_quote)}</td></tr>
+        <tr><td>5-Fold CV ML Residual</td><td class="num">${mlSign}${fmtINR(r.ml_residual)}</td></tr>
+        <tr><td><strong>Final Single-Tyre Quote</strong></td><td class="num"><strong>${fmtINR(r.final_predicted_quote)}</strong></td></tr>
+      `;
+
+      $("pWaterfallBody").innerHTML = (r.waterfall || []).map((w, idx) => {
+        const sign = idx === 0 ? "" : (w.delta > 0 ? "+" : "");
+        return `<tr>
+          <td>${esc(w.label)}</td>
+          <td class="num">${sign}${fmtINR(w.delta)}</td>
+          <td class="num">${fmtINR(w.running)}</td>
+        </tr>`;
+      }).join("");
+
+      const e = r.epr;
+      $("pEprMass").textContent = `${e.total_mass_kg} kg`;
+      $("pEprRubber").textContent = `${e.recoverable_rubber_kg} kg`;
+      $("pEprSteel").textContent = `${e.steel_cord_kg} kg`;
+      $("pEprChannel").textContent = `${e.epr_channel} (Illegal dumping penalty avoided: ${fmtINR(e.illegal_disposal_penalty_inr)})`;
+      $("pEprCo2").textContent = `${e.co2_saved_kg} kg CO₂`;
+      $("pFootSource").textContent = `Scrap Floor: ₹${r.scrap_rate_inr_kg}/kg | Segment: ${r.category}`;
+
+      window.print();
+    }
+
     $("btnEvaluate").addEventListener("click", runEvaluation);
+    $("btnPrintA4").addEventListener("click", populateAndPrintA4);
 
     // ==================== SAVE FEEDBACK TO SUPABASE ====================
     $("btnSaveFeedback").addEventListener("click", async () => {
@@ -1161,7 +1778,7 @@
         if (!res.ok) throw new Error(data.detail || "Save failed");
 
         $("fbStatusMsg").style.color = "#86efac";
-        $("fbStatusMsg").textContent = "Saved to Supabase trade_in_feedback!";
+        $("fbStatusMsg").textContent = "Saved to Supabase trade_in_feedback! Switch to Accuracy & ML tab to view live metrics.";
       } catch (err) {
         $("fbStatusMsg").style.color = "#fca5a5";
         $("fbStatusMsg").textContent = "Error: " + err.message;
