@@ -13,6 +13,7 @@ from scripts.valuation_engine import (
     INTERNAL_MULTIPLIERS,
     WEAR_MULTIPLIERS,
     compute_image_quality_metrics,
+    compute_validation_analytics,
     evaluate_tyre_worth,
     inspect_tyre_dual_pass,
     load_live_market_data,
@@ -22,7 +23,7 @@ from scripts.valuation_engine import (
     verify_live_frame_with_gemini,
 )
 
-app = FastAPI(title="AI Tyre Worth Analyzer", version="2.0")
+app = FastAPI(title="AI Tyre Worth Analyzer", version="2.1")
 
 STATIC_DIR = Path("static")
 STATIC_DIR.mkdir(exist_ok=True)
@@ -39,6 +40,10 @@ _cache: dict[str, Any] = {
 
 def _env(key: str) -> str:
     return os.getenv(key, "").strip()
+
+
+def _public_ml_status(ml_state: dict) -> dict:
+    return {k: v for k, v in ml_state.items() if k != "model"}
 
 
 def get_cached_state(force: bool = False) -> tuple[dict, Any, dict]:
@@ -87,8 +92,7 @@ def refresh_cache():
         "ok": True,
         "catalog_count": len(catalog),
         "market_rows": len(market_df),
-        "ml_active": ml_state["active"],
-        "ml_samples": ml_state["samples"],
+        "ml_status": _public_ml_status(ml_state),
     }
 
 
@@ -118,11 +122,7 @@ def bootstrap():
         "wear_classes": list(WEAR_MULTIPLIERS.keys()),
         "defect_classes": list(DEFECT_MULTIPLIERS.keys()),
         "internal_checks": list(INTERNAL_MULTIPLIERS.keys()),
-        "ml_status": {
-            "active": ml_state["active"],
-            "samples": ml_state["samples"],
-            "mae": ml_state["mae"],
-        },
+        "ml_status": _public_ml_status(ml_state),
         "market_count": len(market_df),
     }
 
@@ -148,6 +148,11 @@ def get_market_data():
     return {"rows": clean_df.to_dict(orient="records")}
 
 
+@app.get("/api/analytics")
+def get_validation_analytics():
+    return compute_validation_analytics(_env("SUPABASE_URL"), _env("SUPABASE_KEY"))
+
+
 @app.post("/api/gate")
 async def gate_live_frame(
     file: UploadFile = File(...),
@@ -160,7 +165,6 @@ async def gate_live_frame(
 
     metrics = compute_image_quality_metrics(img_bytes, detect_coin=detect_coin)
 
-    # Server-side focus & lighting guard before spending Gemini quota
     if metrics["sharpness"] < 40.0:
         return {
             "ok": False,
