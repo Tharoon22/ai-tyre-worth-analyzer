@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>AI Tyre Worth Analyzer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 48px;
+    }
+    .container { max-width: 760px; margin: 0 auto; padding: 14px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 12px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; letter-spacing: -0.02em; }
+    .subtitle { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .status-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      justify-content: space-between; background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 10px 12px; font-size: 0.82rem; margin-bottom: 14px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
+      border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+      background: #0f172a; border: 1px solid var(--border);
+    }
+    .pill.ok { color: #86efac; border-color: #166534; background: rgba(34,197,94,0.12); }
+    .pill.warn { color: #fde68a; border-color: #92400e; background: rgba(245,158,11,0.14); }
+    .pill.bad { color: #fca5a5; border-color: #991b1b; background: rgba(239,68,68,0.14); }
+    .pill.info { color: #7dd3fc; border-color: #075985; background: rgba(56,189,248,0.12); }
+
+    .tabs, .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;
+    }
+    .tab-btn, .mode-btn {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted);
+      font-weight: 600; font-size: 0.88rem; cursor: pointer;
+    }
+    .tab-btn.active, .mode-btn.active {
+      background: var(--accent); color: #0b1220; border-color: var(--accent);
+    }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px; margin-bottom: 14px;
+    }
+    .card h2 {
+      font-size: 1rem; margin: 0 0 10px 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .card h3 { font-size: 0.9rem; margin: 12px 0 8px 0; color: #cbd5e1; }
+
+    button { font-family: inherit; cursor: pointer; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-weight: 600; font-size: 0.88rem;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #0b1220; border-color: var(--accent); }
+    .btn-green { background: var(--green); color: #052e16; border-color: var(--green); }
+    .btn-danger { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: #991b1b; }
+    .btn-full { width: 100%; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; }
+
+    /* Live Camera HUD */
+    .camera-wrap {
+      position: relative; width: 100%; aspect-ratio: 4 / 3;
+      background: #020617; border-radius: 12px; overflow: hidden;
+      border: 2px solid var(--border); margin-bottom: 10px;
+    }
+    .camera-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .reticle {
+      position: absolute; inset: 14% 12%; border: 3px dashed var(--red);
+      border-radius: 12px; pointer-events: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .reticle.amber { border-color: var(--amber); box-shadow: 0 0 0 9999px rgba(0,0,0,0.28); }
+    .reticle.green { border-color: var(--green); border-style: solid; box-shadow: 0 0 18px rgba(34,197,94,0.65); }
+    .hud-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 6px; pointer-events: none;
+    }
+    .hud-badge {
+      background: rgba(2,6,23,0.82); color: #f8fafc; padding: 4px 10px;
+      border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+      border: 1px solid rgba(148,163,184,0.35);
+    }
+    .hud-bottom {
+      position: absolute; bottom: 8px; left: 8px; right: 8px;
+      background: rgba(2,6,23,0.86); border: 1px solid rgba(148,163,184,0.3);
+      border-radius: 10px; padding: 8px 10px; font-size: 0.82rem;
+      text-align: center; color: #f8fafc;
+    }
+    .cam-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .cam-controls .btn { flex: 1 1 110px; }
+
+    .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .thumb-box {
+      background: var(--surface-2); border: 1px dashed var(--border);
+      border-radius: 10px; padding: 8px; text-align: center;
+      font-size: 0.78rem; color: var(--muted);
+    }
+    .thumb-box img {
+      width: 100%; height: 110px; object-fit: cover;
+      border-radius: 6px; margin-top: 6px; display: none;
+    }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.84rem;
+    }
+    .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    @media (max-width: 520px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input[type="text"], input[type="number"], select, input[type="file"] {
+      width: 100%; padding: 9px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); font-size: 0.9rem; font-family: inherit;
+    }
+    .field { margin-bottom: 10px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 480px) { .kpi-grid { grid-template-columns: 1fr 1fr; } }
+    .kpi {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px;
+    }
+    .kpi .label { font-size: 0.72rem; color: var(--muted); }
+    .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    .kpi .sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+
+    .alert {
+      border-radius: 10px; padding: 10px 12px; font-size: 0.84rem;
+      margin-bottom: 10px; border: 1px solid var(--border);
+    }
+    .alert.danger { background: rgba(239,68,68,0.14); border-color: #991b1b; color: #fecaca; }
+    .alert.info { background: rgba(56,189,248,0.12); border-color: #075985; color: #e0f2fe; }
+    .alert.success { background: rgba(34,197,94,0.12); border-color: #166534; color: #dcfce7; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 6px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .neg { color: #fca5a5; }
+    .pos { color: #86efac; }
+
+    .hidden { display: none !important; }
+    .diag-list { margin: 6px 0 0 18px; padding: 0; font-size: 0.85rem; }
+    .diag-list li { margin-bottom: 4px; }
+    .table-scroll { overflow-x: auto; max-height: 520px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>AI Tyre Worth Analyzer</h1>
+        <div class="subtitle">Universal Live Scanner + 12-Segment Catalog + 3-Tier Circular Valuation</div>
+      </div>
+      <button class="btn btn-sm" id="btnRefresh">Refresh</button>
+    </header>
+
+    <div class="status-bar">
+      <div id="mlStatusPill" class="pill info">Loading cloud database...</div>
+      <div id="catalogPill" class="pill">195+ Sizes</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="inspect">Inspect &amp; Quote</button>
+      <button class="tab-btn" data-tab="market">Live Market Feed</button>
+    </div>
+
+    <!-- ===================== TAB 1: INSPECT & QUOTE ===================== -->
+    <section id="tab-inspect">
+      <div class="card">
+        <h2>
+          <span>1. Visual Tyre Inspection</span>
+          <span class="pill info" id="scanStateBadge">Ready</span>
+        </h2>
+
+        <div class="mode-switch">
+          <button class="mode-btn active" id="modeLiveBtn">Live AI Scanner</button>
+          <button class="mode-btn" id="modeUploadBtn">Upload Photos</button>
+        </div>
+
+        <label class="toggle-row" for="coinToggle">
+          <span>
+            <strong>₹5 Coin Scale Calibration (23 mm)</strong><br>
+            <span style="color:var(--muted);font-size:0.76rem">Rest a ₹5 coin in a tread groove for mm precision</span>
+          </span>
+          <input type="checkbox" id="coinToggle" />
+        </label>
+
+        <!-- MODE A: LIVE AI-GATED SCANNER -->
+        <div id="livePane">
+          <div class="camera-wrap">
+            <video id="videoEl" playsinline autoplay muted></video>
+            <div class="reticle" id="reticleEl"></div>
+            <div class="hud-top">
+              <span class="hud-badge" id="passBadge">Pass 1/2: Tread Grooves</span>
+              <span class="hud-badge" id="fpsBadge">Focus: --</span>
+            </div>
+            <div class="hud-bottom" id="hudMessage">Tap "Start Live Scan" and point camera at tread grooves</div>
+          </div>
+
+          <div class="cam-controls">
+            <button class="btn btn-primary" id="btnStartScan">Start Live Scan</button>
+            <button class="btn hidden" id="btnTorch">Torch: Off</button>
+            <button class="btn hidden" id="btnManualSnap">Snap Now</button>
+            <button class="btn hidden" id="btnSkipSidewall">Skip Sidewall</button>
+            <button class="btn btn-danger hidden" id="btnStopScan">Stop</button>
+          </div>
+          <canvas id="workCanvas" class="hidden"></canvas>
+        </div>
+
+        <!-- MODE B: DUAL-PHOTO UPLOAD -->
+        <div id="uploadPane" class="hidden">
+          <div class="grid-2">
+            <div class="field">
+              <label for="uploadTread">Photo 1: Tread Grooves (Required)</label>
+              <input type="file" id="uploadTread" accept="image/*" />
+            </div>
+            <div class="field">
+              <label for="uploadSidewall">Photo 2: Sidewall Size &amp; DOT (Optional)</label>
+              <input type="file" id="uploadSidewall" accept="image/*" />
+            </div>
+          </div>
+          <button class="btn btn-primary btn-full" id="btnAnalyzeUpload">Analyze Uploaded Photos with AI</button>
+        </div>
+
+        <div class="thumbs">
+          <div class="thumb-box">
+            <div id="treadStatusText">Tread Frame: Not captured</div>
+            <img id="treadPreview" alt="Tread preview" />
+          </div>
+          <div class="thumb-box">
+            <div id="sidewallStatusText">Sidewall Frame: Optional</div>
+            <img id="sidewallPreview" alt="Sidewall preview" />
+          </div>
+        </div>
+
+        <div id="aiInspectionBox" class="alert info hidden" style="margin-top:10px;margin-bottom:0;"></div>
+      </div>
+
+      <!-- STEP 2: SPECIFICATIONS & TREAD FORM -->
+      <div class="card">
+        <h2>
+          <span>2. Tyre Specs &amp; Measurements</span>
+          <span class="pill" id="segmentBadge">Any Size Supported</span>
+        </h2>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="sizeInput">Tyre Size (Search 195+ or type ANY size)</label>
+            <input type="text" id="sizeInput" list="sizeDatalist" value="185/65 R15" placeholder="e.g. 2.50-16, 185/65 R15, 305/30 R21, 10.00 R20" />
+            <datalist id="sizeDatalist"></datalist>
+          </div>
+          <div class="field">
+            <label for="quantityInput">Matched Set Quantity</label>
+            <select id="quantityInput">
+              <option value="1">1 Tyre (Single)</option>
+              <option value="2">2 Tyres (Matched Axle Pair)</option>
+              <option value="3">3 Tyres (Odd Set)</option>
+              <option value="4">4 Tyres (Matched Full Set)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="brandTierInput">Brand Tier</label>
+            <select id="brandTierInput"></select>
+          </div>
+          <div class="field">
+            <label for="brandModelInput">Brand &amp; Model (Auto-read or manual)</label>
+            <input type="text" id="brandModelInput" placeholder="e.g. MRF ZVTV, Michelin Primacy 4" />
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="innerMm">Inner (mm)</label>
+            <input type="number" id="innerMm" step="0.1" min="0" max="45" value="5.2" />
+          </div>
+          <div class="field">
+            <label for="centerMm">Center (mm)</label>
+            <input type="number" id="centerMm" step="0.1" min="0" max="45" value="5.2" />
+          </div>
+          <div class="field">
+            <label for="outerMm">Outer (mm)</label>
+            <input type="number" id="outerMm" step="0.1" min="0" max="45" value="5.2" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="dotWeek">DOT Mfg Week (1–52)</label>
+            <input type="number" id="dotWeek" min="1" max="52" value="26" />
+          </div>
+          <div class="field">
+            <label for="dotYear">DOT Mfg Year</label>
+            <input type="number" id="dotYear" min="2010" max="2027" value="2024" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="wearInput">Tread Wear Pattern</label>
+          <select id="wearInput"></select>
+        </div>
+        <div class="field">
+          <label for="defectInput">Visible Sidewall / Tread Defects</label>
+          <select id="defectInput"></select>
+        </div>
+        <div class="field">
+          <label for="internalInput">Internal Liner Check</label>
+          <select id="internalInput"></select>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="btnEvaluate">Calculate Universal Trade-In Worth</button>
+      </div>
+
+      <!-- STEP 3: VALUATION, DIAGNOSTICS, ANTI-FRAUD & CPCB EPR -->
+      <div id="resultsContainer" class="hidden">
+        <div id="fraudAlertBox" class="alert danger hidden"></div>
+
+        <div class="card">
+          <h2>
+            <span>3. Trade-In Valuation &amp; Negotiation Band</span>
+            <span class="pill ok" id="routeBadge">--</span>
+          </h2>
+
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="label" id="mainQuoteLabel">Fair Trade-In Worth</div>
+              <div class="val" id="kpiQuote">₹0</div>
+              <div class="sub" id="kpiRange">Range: --</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Live New MRP (Single)</div>
+              <div class="val" id="kpiMrp">₹0</div>
+              <div class="sub" id="kpiSource">--</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Usable Tread Life</div>
+              <div class="val" id="kpiLife">0%</div>
+              <div class="sub" id="kpiAge">Age: --</div>
+            </div>
+          </div>
+
+          <div id="autoDiscoverNotice" class="alert success hidden"></div>
+
+          <h3>3-Tier Circular Routing</h3>
+          <table>
+            <thead>
+              <tr><th>Circular Valuation Tier</th><th class="num">Single Tyre (₹)</th></tr>
+            </thead>
+            <tbody id="tierTableBody"></tbody>
+          </table>
+
+          <h3>Explainable Valuation Waterfall</h3>
+          <table>
+            <thead>
+              <tr><th>Valuation Factor</th><th class="num">Impact</th><th class="num">Running (₹)</th></tr>
+            </thead>
+            <tbody id="waterfallBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>4. Chassis Diagnostics &amp; Safety</span>
+            <span class="pill" id="safetyBadge">--</span>
+          </h2>
+          <div class="grid-2" style="margin-bottom:8px;">
+            <div class="kpi">
+              <div class="label">Est. Safe Remaining Distance</div>
+              <div class="val" id="kpiSafeKm">--</div>
+              <div class="sub" id="kpiLegalFloor">Legal limit: --</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Detected Segment &amp; Fitment</div>
+              <div class="val" style="font-size:1rem;" id="kpiCategory">--</div>
+              <div class="sub" id="kpiVehicles">--</div>
+            </div>
+          </div>
+          <ul class="diag-list" id="diagList"></ul>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>5. India CPCB Waste Tyre EPR &amp; Sustainability</span>
+            <span class="pill info">Schedule IX</span>
+          </h2>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="label">Total Casing Mass</div>
+              <div class="val" id="eprMass">--</div>
+              <div class="sub" id="eprSteel">Steel cord: --</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Recoverable Rubber</div>
+              <div class="val" id="eprRubber">--</div>
+              <div class="sub" id="eprScrap">Floor: --</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Est. CO₂ Saved</div>
+              <div class="val" id="eprCo2">--</div>
+              <div class="sub">vs. virgin mfg</div>
+            </div>
+          </div>
+          <div class="alert info" id="eprChannelBox" style="margin-bottom:0;"></div>
+        </div>
+
+        <!-- STEP 4: DEALER QUOTE FEEDBACK LOGGER -->
+        <div class="card">
+          <h2>6. Log Actual Dealer Quote (Trains ML Model)</h2>
+          <div class="grid-3">
+            <div class="field">
+              <label for="fbBrand">Tyre Brand</label>
+              <input type="text" id="fbBrand" placeholder="MRF, CEAT..." />
+            </div>
+            <div class="field">
+              <label for="fbDealer">Actual Dealer Quote (₹)</label>
+              <input type="number" id="fbDealer" min="0" step="50" value="0" />
+            </div>
+            <div class="field">
+              <label for="fbVernier">Vernier Depth (mm)</label>
+              <input type="number" id="fbVernier" min="0" max="45" step="0.1" value="0" />
+            </div>
+          </div>
+          <button class="btn btn-green btn-full" id="btnSaveFeedback">Save Scan &amp; Ground Truth to Supabase</button>
+          <div id="fbStatusMsg" class="subtitle" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: LIVE MARKET FEED ===================== -->
+    <section id="tab-market" class="hidden">
+      <div class="card">
+        <h2>
+          <span>Live Supabase Market Snapshots</span>
+          <span class="pill" id="marketCountPill">0 rows</span>
+        </h2>
+        <div class="field">
+          <input type="text" id="marketSearch" placeholder="Filter by size, category, or source (e.g. R15, Truck, AI_Verified_Web)..." />
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Size</th>
+                <th>Category</th>
+                <th class="num">7d MRP</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody id="marketTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      bootstrap: null,
+      marketRows: [],
+      stream: null,
+      videoTrack: null,
+      torchOn: false,
+      scanning: false,
+      scanPass: "tread",
+      prevFrameData: null,
+      steadyFrames: 0,
+      gateInFlight: false,
+      lastGateTs: 0,
+      treadBlob: null,
+      sidewallBlob: null,
+      lastPhotoMetrics: null,
+      lastAiResult: null,
+      lastEvaluation: null,
+      scanLoopId: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const fmtINR = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    function populateSelect(el, items) {
+      el.innerHTML = "";
+      items.forEach((txt) => {
+        const opt = document.createElement("option");
+        opt.value = txt;
+        opt.textContent = txt;
+        el.appendChild(opt);
+      });
+    }
+
+    async function loadBootstrap() {
+      try {
+        const res = await fetch("/api/bootstrap");
+        const data = await res.json();
+        state.bootstrap = data;
+
+        const dl = $("sizeDatalist");
+        dl.innerHTML = "";
+        data.sizes.forEach((item) => {
+          const opt = document.createElement("option");
+          opt.value = item.size;
+          opt.label = `${item.category} — ${item.vehicles}`;
+          dl.appendChild(opt);
+        });
+
+        populateSelect($("brandTierInput"), data.brand_tiers);
+        $("brandTierInput").value = data.brand_tiers[1] || data.brand_tiers[0];
+        populateSelect($("wearInput"), data.wear_classes);
+        populateSelect($("defectInput"), data.defect_classes);
+        populateSelect($("internalInput"), data.internal_checks);
+
+        $("catalogPill").textContent = `${data.catalog_count} Catalog Sizes`;
+        const ml = data.ml_status;
+        if (ml.active) {
+          $("mlStatusPill").className = "pill ok";
+          $("mlStatusPill").textContent = `ML Active (${ml.samples} quotes | MAE ₹${ml.mae})`;
+        } else {
+          $("mlStatusPill").className = "pill info";
+          $("mlStatusPill").textContent = `ML Learning (${ml.samples}/10 dealer quotes)`;
+        }
+
+        await runEvaluation();
+      } catch (err) {
+        $("mlStatusPill").className = "pill bad";
+        $("mlStatusPill").textContent = "Server connection error";
+      }
+    }
+
+    async function loadMarket() {
+      try {
+        const res = await fetch("/api/market");
+        const data = await res.json();
+        state.marketRows = data.rows || [];
+        renderMarketTable("");
+      } catch (err) {
+        $("marketTableBody").innerHTML = '<tr><td colspan="5">Could not load market feed.</td></tr>';
+      }
+    }
+
+    function renderMarketTable(filterText) {
+      const q = (filterText || "").toLowerCase().trim();
+      const rows = state.marketRows.filter((r) => {
+        if (!q) return true;
+        return (
+          String(r.size || "").toLowerCase().includes(q) ||
+          String(r.category || "").toLowerCase().includes(q) ||
+          String(r.price_source || "").toLowerCase().includes(q)
+        );
+      });
+      $("marketCountPill").textContent = `${rows.length} rows`;
+      $("marketTableBody").innerHTML = rows.length
+        ? rows.map((r) => `
+            <tr>
+              <td>${esc(r.snapshot_date || "-")}</td>
+              <td><strong>${esc(r.size || "-")}</strong></td>
+              <td>${esc(r.category || "-")}</td>
+              <td class="num">${fmtINR(r.live_7d_median_mrp)}</td>
+              <td>${esc(r.price_source || "-")}</td>
+            </tr>`).join("")
+        : '<tr><td colspan="5">No matching rows found.</td></tr>';
+    }
+
+    // ==================== TAB & MODE SWITCHING ====================
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        $("tab-inspect").classList.toggle("hidden", target !== "inspect");
+        $("tab-market").classList.toggle("hidden", target !== "market");
+        if (target === "market") loadMarket();
+        if (target !== "inspect" && state.scanning) stopCamera();
+      });
+    });
+
+    $("modeLiveBtn").addEventListener("click", () => {
+      $("modeLiveBtn").classList.add("active");
+      $("modeUploadBtn").classList.remove("active");
+      $("livePane").classList.remove("hidden");
+      $("uploadPane").classList.add("hidden");
+    });
+
+    $("modeUploadBtn").addEventListener("click", () => {
+      stopCamera();
+      $("modeUploadBtn").classList.add("active");
+      $("modeLiveBtn").classList.remove("active");
+      $("uploadPane").classList.remove("hidden");
+      $("livePane").classList.add("hidden");
+    });
+
+    $("marketSearch").addEventListener("input", (e) => renderMarketTable(e.target.value));
+
+    $("btnRefresh").addEventListener("click", async () => {
+      $("btnRefresh").disabled = true;
+      $("btnRefresh").textContent = "Syncing...";
+      try {
+        await fetch("/api/refresh", { method: "POST" });
+        await loadBootstrap();
+        await loadMarket();
+      } finally {
+        $("btnRefresh").disabled = false;
+        $("btnRefresh").textContent = "Refresh";
+      }
+    });
+
+    // ==================== LIVE AI-GATED CAMERA ENGINE ====================
+    async function startCamera() {
+      try {
+        state.treadBlob = null;
+        state.sidewallBlob = null;
+        state.scanPass = "tread";
+        state.steadyFrames = 0;
+        state.prevFrameData = null;
+        $("treadPreview").style.display = "none";
+        $("sidewallPreview").style.display = "none";
+        $("treadStatusText").textContent = "Tread Frame: Scanning...";
+        $("sidewallStatusText").textContent = "Sidewall Frame: Waiting for Pass 1";
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        state.stream = stream;
+        const video = $("videoEl");
+        video.srcObject = stream;
+        await video.play();
+
+        const [track] = stream.getVideoTracks();
+        state.videoTrack = track;
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (caps.torch) {
+          $("btnTorch").classList.remove("hidden");
+          await setTorch(true);
+        }
+
+        state.scanning = true;
+        $("btnStartScan").classList.add("hidden");
+        $("btnManualSnap").classList.remove("hidden");
+        $("btnStopScan").classList.remove("hidden");
+        $("btnSkipSidewall").classList.add("hidden");
+        $("passBadge").textContent = "Pass 1/2: Tread Grooves";
+        $("scanStateBadge").textContent = "Scanning Live";
+        $("hudMessage").textContent = "Aim at tread grooves — hold steady until box locks green";
+
+        runLocalFrameLoop();
+      } catch (err) {
+        $("hudMessage").textContent = "Camera blocked or unavailable. Switch to Upload Photos or allow camera permission.";
+      }
+    }
+
+    async function setTorch(on) {
+      if (!state.videoTrack) return;
+      try {
+        await state.videoTrack.applyConstraints({ advanced: [{ torch: on }] });
+        state.torchOn = on;
+        $("btnTorch").textContent = on ? "Torch: On" : "Torch: Off";
+      } catch (_) {}
+    }
+
+    function stopCamera() {
+      state.scanning = false;
+      if (state.scanLoopId) {
+        clearTimeout(state.scanLoopId);
+        state.scanLoopId = null;
+      }
+      if (state.stream) {
+        state.stream.getTracks().forEach((t) => t.stop());
+        state.stream = null;
+        state.videoTrack = null;
+      }
+      state.torchOn = false;
+      $("btnStartScan").classList.remove("hidden");
+      $("btnTorch").classList.add("hidden");
+      $("btnManualSnap").classList.add("hidden");
+      $("btnSkipSidewall").classList.add("hidden");
+      $("btnStopScan").classList.add("hidden");
+      $("reticleEl").className = "reticle";
+    }
+
+    // Stage 1: On-Phone 15 FPS Sharpness + Brightness + Steadiness Gate
+    function computeLocalQuality(video) {
+      const canvas = $("workCanvas");
+      const w = 160, h = 120;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(video, 0, 0, w, h);
+      const img = ctx.getImageData(0, 0, w, h).data;
+
+      const gray = new Float32Array(w * h);
+      let lumSum = 0;
+      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        const g = 0.299 * img[p] + 0.587 * img[p + 1] + 0.114 * img[p + 2];
+        gray[i] = g;
+        lumSum += g;
+      }
+      const brightness = lumSum / gray.length;
+
+      let lapSum = 0, lapSq = 0, cnt = 0;
+      for (let y = 12; y < h - 12; y++) {
+        for (let x = 16; x < w - 16; x++) {
+          const idx = y * w + x;
+          const lap = (4 * gray[idx]) - gray[idx - 1] - gray[idx + 1] - gray[idx - w] - gray[idx + w];
+          lapSum += lap;
+          lapSq += lap * lap;
+          cnt++;
+        }
+      }
+      const meanLap = lapSum / cnt;
+      const sharpness = (lapSq / cnt) - (meanLap * meanLap);
+
+      let motion = 99;
+      if (state.prevFrameData && state.prevFrameData.length === gray.length) {
+        let diffSum = 0;
+        for (let i = 0; i < gray.length; i += 4) {
+          diffSum += Math.abs(gray[i] - state.prevFrameData[i]);
+        }
+        motion = diffSum / (gray.length / 4);
+      }
+      state.prevFrameData = gray;
+
+      return { sharpness, brightness, motion };
+    }
+
+    function captureFullFrameBlob() {
+      return new Promise((resolve) => {
+        const video = $("videoEl");
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(1, 1200 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+        canvas.width = Math.round((video.videoWidth || 640) * scale);
+        canvas.height = Math.round((video.videoHeight || 480) * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.88);
+      });
+    }
+
+    async function runLocalFrameLoop() {
+      if (!state.scanning) return;
+      const video = $("videoEl");
+      if (video.readyState >= 2) {
+        const q = computeLocalQuality(video);
+        $("fpsBadge").textContent = `Focus: ${Math.round(q.sharpness)} | Light: ${Math.round(q.brightness)}`;
+
+        const isSharp = q.sharpness >= 38;
+        const isLit = q.brightness >= 34 && q.brightness <= 238;
+        const isSteady = q.motion <= 8.5;
+
+        if (!isLit) {
+          state.steadyFrames = 0;
+          $("reticleEl").className = "reticle";
+          if (!state.gateInFlight) {
+            $("hudMessage").textContent = q.brightness < 34 ? "Too dark — tap Torch or move into light" : "Too bright/glare — tilt phone slightly";
+          }
+        } else if (!isSharp) {
+          state.steadyFrames = 0;
+          $("reticleEl").className = "reticle";
+          if (!state.gateInFlight) {
+            $("hudMessage").textContent = "Focusing... pull phone back 5–10 cm";
+          }
+        } else if (!isSteady) {
+          state.steadyFrames = Math.max(0, state.steadyFrames - 1);
+          $("reticleEl").className = "reticle amber";
+          if (!state.gateInFlight) $("hudMessage").textContent = "Hold steady...";
+        } else {
+          state.steadyFrames++;
+          $("reticleEl").className = "reticle amber";
+          const now = Date.now();
+          if (state.steadyFrames >= 5 && !state.gateInFlight && (now - state.lastGateTs) >= 1700) {
+            triggerServerGate();
+          }
+        }
+      }
+      state.scanLoopId = setTimeout(runLocalFrameLoop, 70);
+    }
+
+    async function triggerServerGate() {
+      state.gateInFlight = true;
+      state.lastGateTs = Date.now();
+      $("hudMessage").textContent = state.scanPass === "tread"
+        ? "AI checking tread groove visibility..."
+        : "AI reading sidewall size & DOT...";
+
+      try {
+        const blob = await captureFullFrameBlob();
+        if (!blob) return;
+
+        const fd = new FormData();
+        fd.append("file", blob, `${state.scanPass}.jpg`);
+        fd.append("scan_pass", state.scanPass);
+        fd.append("detect_coin", $("coinToggle").checked ? "true" : "false");
+
+        const res = await fetch("/api/gate", { method: "POST", body: fd });
+        const data = await res.json();
+
+        if (!state.scanning) return;
+
+        if (data.ok) {
+          lockCurrentPass(blob, data.detected_size_preview || "");
+        } else {
+          state.steadyFrames = 0;
+          $("reticleEl").className = "reticle";
+          $("hudMessage").textContent = data.feedback || "Adjust angle slightly and hold steady";
+        }
+      } catch (err) {
+        $("hudMessage").textContent = "Network check delayed — hold steady";
+      } finally {
+        state.gateInFlight = false;
+      }
+    }
+
+    function showPreview(imgEl, blob) {
+      const url = URL.createObjectURL(blob);
+      imgEl.src = url;
+      imgEl.style.display = "block";
+    }
+
+    async function lockCurrentPass(blob, sizePreview) {
+      if (navigator.vibrate) navigator.vibrate(120);
+      $("reticleEl").className = "reticle green";
+
+      if (state.scanPass === "tread") {
+        state.treadBlob = blob;
+        showPreview($("treadPreview"), blob);
+        $("treadStatusText").textContent = "Tread Frame: AI Locked OK";
+        state.scanPass = "sidewall";
+        state.steadyFrames = 0;
+        $("passBadge").textContent = "Pass 2/2: Sidewall Size & DOT";
+        $("btnSkipSidewall").classList.remove("hidden");
+        $("hudMessage").textContent = "Tread OK! Now pan to SIDEWALL size & DOT (or tap Skip Sidewall)";
+      } else {
+        state.sidewallBlob = blob;
+        showPreview($("sidewallPreview"), blob);
+        $("sidewallStatusText").textContent = sizePreview
+          ? `Sidewall OK (${sizePreview})`
+          : "Sidewall Frame: AI Locked OK";
+        $("hudMessage").textContent = "Both passes locked! Running full AI valuation...";
+        stopCamera();
+        await runFullPhotoInspection(state.treadBlob, state.sidewallBlob);
+      }
+    }
+
+    $("btnStartScan").addEventListener("click", startCamera);
+    $("btnStopScan").addEventListener("click", () => {
+      stopCamera();
+      $("hudMessage").textContent = "Scanner paused.";
+    });
+    $("btnTorch").addEventListener("click", () => setTorch(!state.torchOn));
+    $("btnManualSnap").addEventListener("click", async () => {
+      const blob = await captureFullFrameBlob();
+      if (blob) await lockCurrentPass(blob, "");
+    });
+    $("btnSkipSidewall").addEventListener("click", async () => {
+      stopCamera();
+      if (state.treadBlob) {
+        $("sidewallStatusText").textContent = "Sidewall: Skipped";
+        await runFullPhotoInspection(state.treadBlob, null);
+      }
+    });
+
+    // ==================== UPLOAD PHOTOS HANDLERS ====================
+    $("uploadTread").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        state.treadBlob = file;
+        showPreview($("treadPreview"), file);
+        $("treadStatusText").textContent = `Tread: ${file.name}`;
+      }
+    });
+
+    $("uploadSidewall").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        state.sidewallBlob = file;
+        showPreview($("sidewallPreview"), file);
+        $("sidewallStatusText").textContent = `Sidewall: ${file.name}`;
+      }
+    });
+
+    $("btnAnalyzeUpload").addEventListener("click", async () => {
+      const treadFile = $("uploadTread").files[0] || state.treadBlob;
+      const swFile = $("uploadSidewall").files[0] || null;
+      if (!treadFile) {
+        alert("Please select at least Photo 1 (Tread Grooves).");
+        return;
+      }
+      await runFullPhotoInspection(treadFile, swFile);
+    });
+
+    // ==================== FULL GEMINI + OPENCV INSPECTION ====================
+    async function runFullPhotoInspection(treadBlob, sidewallBlob) {
+      $("scanStateBadge").textContent = "Analyzing...";
+      $("aiInspectionBox").classList.remove("hidden");
+      $("aiInspectionBox").className = "alert info";
+      $("aiInspectionBox").textContent = "Running OpenCV scale/glare checks & Gemini Vision analysis...";
+
+      try {
+        const fd = new FormData();
+        fd.append("tread_file", treadBlob, "tread.jpg");
+        if (sidewallBlob) fd.append("sidewall_file", sidewallBlob, "sidewall.jpg");
+        fd.append("coin_present", $("coinToggle").checked ? "true" : "false");
+
+        const res = await fetch("/api/inspect", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Inspection failed");
+
+        const ai = data.ai;
+        const pm = data.photo_metrics;
+        state.lastAiResult = ai;
+        state.lastPhotoMetrics = pm;
+
+        if (ai.size) $("sizeInput").value = ai.size;
+        if (ai.brand_tier) $("brandTierInput").value = ai.brand_tier;
+        const brandCombo = [ai.brand_name, ai.brand_model].filter((x) => x && x !== "Unknown").join(" ");
+        if (brandCombo) {
+          $("brandModelInput").value = brandCombo;
+          $("fbBrand").value = ai.brand_name !== "Unknown" ? ai.brand_name : "";
+        }
+        if (typeof ai.inner_mm === "number") $("innerMm").value = ai.inner_mm.toFixed(1);
+        if (typeof ai.center_mm === "number") $("centerMm").value = ai.center_mm.toFixed(1);
+        if (typeof ai.outer_mm === "number") $("outerMm").value = ai.outer_mm.toFixed(1);
+        if (ai.dot_week) $("dotWeek").value = ai.dot_week;
+        if (ai.dot_year) $("dotYear").value = ai.dot_year;
+        if (ai.wear_class) $("wearInput").value = ai.wear_class;
+        if (ai.defect_class) $("defectInput").value = ai.defect_class;
+
+        const coinTxt = pm.scale_calibrated ? ` | ₹5 Coin Calibrated (${pm.px_per_mm} px/mm)` : "";
+        $("aiInspectionBox").className = "alert success";
+        $("aiInspectionBox").innerHTML =
+          `<strong>AI Inspection Complete (${esc(ai.confidence || "Medium")} via ${esc(ai.model_used || "Gemini")})</strong><br>` +
+          `Sharpness: ${pm.sharpness} | Groove Edges: ${pm.groove_edge_density}%${esc(coinTxt)}<br>` +
+          `${esc(ai.inspection_notes || "")}`;
+        $("scanStateBadge").textContent = "Scan Complete";
+
+        await runEvaluation();
+      } catch (err) {
+        $("aiInspectionBox").className = "alert danger";
+        $("aiInspectionBox").textContent = `AI Inspection Error: ${err.message}`;
+        $("scanStateBadge").textContent = "Error";
+      }
+    }
+
+    // ==================== EVALUATION & RENDERING ====================
+    async function runEvaluation() {
+      const sizeVal = $("sizeInput").value.trim();
+      if (!sizeVal) return;
+
+      $("btnEvaluate").disabled = true;
+      $("btnEvaluate").textContent = "Evaluating...";
+
+      try {
+        const ai = state.lastAiResult || {};
+        const pm = state.lastPhotoMetrics || null;
+        const payload = {
+          size: sizeVal,
+          brand_tier: $("brandTierInput").value,
+          brand_model: $("brandModelInput").value.trim(),
+          quantity: parseInt($("quantityInput").value, 10) || 1,
+          inner_mm: parseFloat($("innerMm").value) || 0,
+          center_mm: parseFloat($("centerMm").value) || 0,
+          outer_mm: parseFloat($("outerMm").value) || 0,
+          dot_week: parseInt($("dotWeek").value, 10) || 26,
+          dot_year: parseInt($("dotYear").value, 10) || 2024,
+          wear_class: $("wearInput").value,
+          defect_class: $("defectInput").value,
+          internal_check: $("internalInput").value,
+          hint_category: ai.vehicle_segment_hint || null,
+          tread_type: ai.tread_type || "H/T",
+          scale_calibrated: Boolean(pm && pm.scale_calibrated),
+          ai_confidence: ai.confidence || "Medium",
+          fraud_flags: ai.fraud_flags || [],
+          photo_metrics: pm
+        };
+
+        const res = await fetch("/api/evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Evaluation error");
+
+        state.lastEvaluation = data;
+        renderResults(data);
+      } catch (err) {
+        alert("Valuation error: " + err.message);
+      } finally {
+        $("btnEvaluate").disabled = false;
+        $("btnEvaluate").textContent = "Calculate Universal Trade-In Worth";
+      }
+    }
+
+    function renderResults(r) {
+      $("resultsContainer").classList.remove("hidden");
+      $("segmentBadge").textContent = `${r.size} (${r.category})`;
+      $("routeBadge").textContent = r.recommended_route;
+
+      const qty = r.quantity || 1;
+      if (qty > 1) {
+        $("mainQuoteLabel").textContent = `Total Worth (${qty} Tyres)`;
+        $("kpiQuote").textContent = fmtINR(r.final_total_quote);
+        $("kpiRange").textContent = `Band: ${fmtINR(r.negotiation_range_total[0])} – ${fmtINR(r.negotiation_range_total[1])} (${fmtINR(r.final_predicted_quote)}/ea)`;
+      } else {
+        $("mainQuoteLabel").textContent = "Fair Trade-In Worth";
+        $("kpiQuote").textContent = fmtINR(r.final_predicted_quote);
+        $("kpiRange").textContent = `Band: ${fmtINR(r.negotiation_range_single[0])} – ${fmtINR(r.negotiation_range_single[1])}`;
+      }
+
+      $("kpiMrp").textContent = fmtINR(r.live_mrp);
+      $("kpiSource").textContent = `${r.price_source}${r.snapshot_date ? " (" + r.snapshot_date + ")" : ""}`;
+      $("kpiLife").textContent = `${r.rem_life_pct}%`;
+      $("kpiAge").textContent = `Age: ${r.age_years} yrs | Min: ${r.min_mm} mm`;
+
+      if (r.auto_discovered) {
+        $("autoDiscoverNotice").classList.remove("hidden");
+        $("autoDiscoverNotice").textContent =
+          `Auto-Discovered New Size: "${r.size}" (${r.category}, ~${r.weight_kg} kg). Priced live and registered into Supabase for nightly web verification.`;
+      } else {
+        $("autoDiscoverNotice").classList.add("hidden");
+      }
+
+      if (r.fraud_flags && r.fraud_flags.length > 0) {
+        $("fraudAlertBox").classList.remove("hidden");
+        $("fraudAlertBox").innerHTML =
+          `<strong>Anti-Fraud &amp; Tampering Alerts:</strong><ul class="diag-list">` +
+          r.fraud_flags.map((f) => `<li>${esc(f)}</li>`).join("") +
+          `</ul>`;
+      } else {
+        $("fraudAlertBox").classList.add("hidden");
+      }
+
+      const mlSign = r.ml_residual >= 0 ? "+" : "";
+      $("tierTableBody").innerHTML = `
+        <tr><td>Tier 1: Direct Resale</td><td class="num">${fmtINR(r.tier1_resale)}</td></tr>
+        <tr><td>Tier 2: Retread Casing</td><td class="num">${fmtINR(r.tier2_retread)}</td></tr>
+        <tr><td>Tier 3: Scrap / Pyrolysis Floor</td><td class="num">${fmtINR(r.tier3_scrap)}</td></tr>
+        <tr><td>Base Formula Quote</td><td class="num">${fmtINR(r.base_formula_quote)}</td></tr>
+        <tr><td>ML Local Dealer Residual</td><td class="num">${mlSign}${fmtINR(r.ml_residual)}</td></tr>
+      `;
+
+      $("waterfallBody").innerHTML = (r.waterfall || []).map((w, idx) => {
+        const cls = idx === 0 ? "" : (w.delta < 0 ? "neg" : (w.delta > 0 ? "pos" : ""));
+        const sign = idx === 0 ? "" : (w.delta > 0 ? "+" : "");
+        return `<tr>
+          <td>${esc(w.label)}</td>
+          <td class="num ${cls}">${sign}${fmtINR(w.delta)}</td>
+          <td class="num">${fmtINR(w.running)}</td>
+        </tr>`;
+      }).join("");
+
+      const d = r.diagnostics;
+      $("safetyBadge").textContent = d.safety_status;
+      if (d.safety_status === "Good") $("safetyBadge").className = "pill ok";
+      else if (d.safety_status === "Monitor") $("safetyBadge").className = "pill info";
+      else if (d.safety_status.startsWith("Caution")) $("safetyBadge").className = "pill warn";
+      else $("safetyBadge").className = "pill bad";
+
+      $("kpiSafeKm").textContent = d.estimated_safe_km > 0 ? `~${d.estimated_safe_km.toLocaleString("en-IN")} km` : "0 km (Replace)";
+      $("kpiLegalFloor").textContent = `OEM: ${r.oem_mm} mm | Legal limit: ${r.legal_mm} mm`;
+      $("kpiCategory").textContent = r.category;
+      $("kpiVehicles").textContent = r.vehicle_examples || "-";
+      $("diagList").innerHTML = (d.all_diagnoses || []).map((x) => `<li>${esc(x)}</li>`).join("");
+
+      const e = r.epr;
+      $("eprMass").textContent = `${e.total_mass_kg} kg`;
+      $("eprSteel").textContent = `Steel cord: ~${e.steel_cord_kg} kg`;
+      $("eprRubber").textContent = `${e.recoverable_rubber_kg} kg`;
+      $("eprScrap").textContent = `Scrap: ₹${e.scrap_floor_per_kg}/kg`;
+      $("eprCo2").textContent = `${e.co2_saved_kg} kg`;
+      $("eprChannelBox").innerHTML =
+        `<strong>CPCB Compliance Channel:</strong> ${esc(e.epr_channel)}<br>` +
+        `<span style="font-size:0.78rem">Informal dumping penalty avoided under Schedule IX: <strong>${fmtINR(e.illegal_disposal_penalty_inr)}</strong></span>`;
+    }
+
+    $("btnEvaluate").addEventListener("click", runEvaluation);
+
+    // ==================== SAVE FEEDBACK TO SUPABASE ====================
+    $("btnSaveFeedback").addEventListener("click", async () => {
+      const r = state.lastEvaluation;
+      if (!r) return;
+
+      $("btnSaveFeedback").disabled = true;
+      $("fbStatusMsg").textContent = "Saving to Supabase cloud...";
+
+      try {
+        const body = {
+          size: r.size,
+          category: r.category,
+          brand: $("fbBrand").value.trim() || $("brandTierInput").value.split(" ")[0],
+          brand_model: $("brandModelInput").value.trim(),
+          quantity_set: r.quantity || 1,
+          inner_mm: parseFloat($("innerMm").value) || 0,
+          center_mm: parseFloat($("centerMm").value) || 0,
+          outer_mm: parseFloat($("outerMm").value) || 0,
+          dot_week: parseInt($("dotWeek").value, 10) || 26,
+          dot_year: parseInt($("dotYear").value, 10) || 2024,
+          wear_class: $("wearInput").value,
+          defect_class: $("defectInput").value,
+          internal_check: $("internalInput").value,
+          base_formula_quote: r.base_formula_quote,
+          ml_residual: r.ml_residual,
+          final_predicted_quote: r.final_predicted_quote,
+          actual_dealer_quote: parseFloat($("fbDealer").value) || null,
+          vernier_actual_mm: parseFloat($("fbVernier").value) || null,
+          diagnosed_fault: r.diagnostics ? r.diagnostics.primary_diagnosis : "",
+          cpr_epr_kg: r.epr ? r.epr.recoverable_rubber_kg : null,
+          fraud_flags: (r.fraud_flags || []).join(" | "),
+          scale_calibrated: Boolean(state.lastPhotoMetrics && state.lastPhotoMetrics.scale_calibrated)
+        };
+
+        const res = await fetch("/api/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Save failed");
+
+        $("fbStatusMsg").style.color = "#86efac";
+        $("fbStatusMsg").textContent = "Saved to Supabase trade_in_feedback!";
+      } catch (err) {
+        $("fbStatusMsg").style.color = "#fca5a5";
+        $("fbStatusMsg").textContent = "Error: " + err.message;
+      } finally {
+        $("btnSaveFeedback").disabled = false;
+      }
+    });
+
+    loadBootstrap();
+  </script>
+</body>
+</html>
