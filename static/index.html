@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="/manifest.json" />
-  <title>AI Tyre Worth Analyzer</title>
+  <title>AI Tyre Worth Analyzer — Dealer OS</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -27,64 +27,125 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.45;
-      padding-bottom: 48px;
+      padding-bottom: 56px;
     }
-    .container { max-width: 780px; margin: 0 auto; padding: 14px; }
+    .container { max-width: 820px; margin: 0 auto; padding: 14px; }
     header {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 10px; margin-bottom: 12px;
+      gap: 10px; margin-bottom: 10px;
     }
-    h1 { font-size: 1.25rem; margin: 0; letter-spacing: -0.02em; }
-    .subtitle { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    h1 { font-size: 1.22rem; margin: 0; letter-spacing: -0.02em; }
+    .subtitle { font-size: 0.77rem; color: var(--muted); margin-top: 2px; }
     .status-bar {
       display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
       justify-content: space-between; background: var(--surface);
       border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 10px 12px; font-size: 0.82rem; margin-bottom: 14px;
+      padding: 9px 12px; font-size: 0.8rem; margin-bottom: 12px;
     }
     .pill {
-      display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
-      border-radius: 999px; font-size: 0.76rem; font-weight: 600;
-      background: #0f172a; border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      border-radius: 999px; font-size: 0.74rem; font-weight: 600;
+      background: #0f172a; border: 1px solid var(--border); white-space: nowrap;
     }
-    .pill.ok { color: #86efac; border-color: #166534; background: rgba(34,197,94,0.12); }
+    .pill.ok { color: #86efac; border-color: #166534; background: rgba(34,197,94,0.13); }
     .pill.warn { color: #fde68a; border-color: #92400e; background: rgba(245,158,11,0.14); }
     .pill.bad { color: #fca5a5; border-color: #991b1b; background: rgba(239,68,68,0.14); }
-    .pill.info { color: #7dd3fc; border-color: #075985; background: rgba(56,189,248,0.12); }
+    .pill.info { color: #7dd3fc; border-color: #075985; background: rgba(56,189,248,0.13); }
 
-    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
-    .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-    .tab-btn, .mode-btn {
-      padding: 10px 8px; border-radius: 10px; border: 1px solid var(--border);
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+    .tab-btn, .mode-btn, .veh-btn, .intent-btn, .inv-sub-btn {
+      padding: 9px 8px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--surface); color: var(--muted);
-      font-weight: 600; font-size: 0.84rem; cursor: pointer;
+      font-weight: 600; font-size: 0.8rem; cursor: pointer; text-align: center;
     }
-    .tab-btn.active, .mode-btn.active {
+    .tab-btn.active, .mode-btn.active, .veh-btn.active, .intent-btn.active, .inv-sub-btn.active {
       background: var(--accent); color: #0b1220; border-color: var(--accent);
     }
+    .veh-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
+    @media (max-width: 560px) {
+      .veh-grid { grid-template-columns: repeat(3, 1fr); }
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+    .intent-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .inv-sub-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .inv-sub-btn { flex: 1 1 110px; }
 
     .card {
       background: var(--surface); border: 1px solid var(--border);
       border-radius: var(--radius); padding: 14px; margin-bottom: 14px;
     }
     .card h2 {
-      font-size: 1rem; margin: 0 0 10px 0;
+      font-size: 0.98rem; margin: 0 0 10px 0;
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     }
-    .card h3 { font-size: 0.9rem; margin: 12px 0 8px 0; color: #cbd5e1; }
+    .card h3 { font-size: 0.88rem; margin: 12px 0 8px 0; color: #cbd5e1; }
 
     button { font-family: inherit; cursor: pointer; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
-      background: #0f172a; color: var(--text); font-weight: 600; font-size: 0.88rem;
+      padding: 9px 13px; border-radius: 10px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-weight: 600; font-size: 0.85rem;
     }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #0b1220; border-color: var(--accent); }
     .btn-green { background: var(--green); color: #052e16; border-color: var(--green); }
+    .btn-amber { background: var(--amber); color: #1c1917; border-color: var(--amber); }
     .btn-danger { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: #991b1b; }
     .btn-full { width: 100%; }
-    .btn-sm { padding: 6px 10px; font-size: 0.78rem; }
+    .btn-sm { padding: 6px 10px; font-size: 0.76rem; }
+
+    /* 2D Top-View Vehicle Map */
+    .veh-map-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+      overflow-x: auto;
+    }
+    .veh-map-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.76rem; color: var(--muted); margin-bottom: 6px; flex-wrap: wrap; gap: 6px;
+    }
+    .multi-controls {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px;
+    }
+    .multi-controls .btn { padding: 5px 9px; font-size: 0.75rem; }
+
+    .loose-tray {
+      display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0;
+    }
+    .loose-chip {
+      padding: 10px 14px; border-radius: 10px; border: 2px solid var(--border);
+      background: #0f172a; color: var(--text); font-weight: 600; font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .loose-chip.active { border-color: var(--accent); }
+    .loose-chip.good { border-color: var(--green); background: rgba(34,197,94,0.14); }
+    .loose-chip.warn { border-color: var(--amber); background: rgba(245,158,11,0.14); }
+    .loose-chip.bad { border-color: var(--red); background: rgba(239,68,68,0.14); }
+
+    /* Per-Wheel Dynamic Tabs */
+    .wheel-tabs {
+      display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px;
+      margin-bottom: 12px; padding-bottom: 4px;
+    }
+    .wheel-tab {
+      flex: 0 0 auto; padding: 8px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--muted); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wheel-tab.active {
+      background: rgba(56,189,248,0.18); color: #f8fafc; border-color: var(--accent);
+    }
+    .wheel-tab .w-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+    .wheel-tab .w-dot.good { background: var(--green); }
+    .wheel-tab .w-dot.warn { background: var(--amber); }
+    .wheel-tab .w-dot.bad { background: var(--red); }
 
     /* Live Camera HUD */
     .camera-wrap {
@@ -107,60 +168,64 @@
     }
     .hud-badge {
       background: rgba(2,6,23,0.82); color: #f8fafc; padding: 4px 10px;
-      border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+      border-radius: 999px; font-size: 0.74rem; font-weight: 600;
       border: 1px solid rgba(148,163,184,0.35);
     }
     .hud-bottom {
       position: absolute; bottom: 8px; left: 8px; right: 8px;
       background: rgba(2,6,23,0.86); border: 1px solid rgba(148,163,184,0.3);
-      border-radius: 10px; padding: 8px 10px; font-size: 0.82rem;
+      border-radius: 10px; padding: 8px 10px; font-size: 0.8rem;
       text-align: center; color: #f8fafc;
     }
     .cam-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .cam-controls .btn { flex: 1 1 110px; }
+    .cam-controls .btn { flex: 1 1 105px; }
 
-    .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
     .thumb-box {
       background: var(--surface-2); border: 1px dashed var(--border);
       border-radius: 10px; padding: 8px; text-align: center;
-      font-size: 0.78rem; color: var(--muted);
+      font-size: 0.76rem; color: var(--muted);
     }
     .thumb-box img {
-      width: 100%; height: 110px; object-fit: cover;
+      width: 100%; height: 96px; object-fit: cover;
       border-radius: 6px; margin-top: 6px; display: none;
     }
 
     .toggle-row {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
       background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.84rem;
+      border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; font-size: 0.82rem;
     }
     .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
 
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-    @media (max-width: 520px) { .grid-2 { grid-template-columns: 1fr; } }
-
-    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
-    input[type="text"], input[type="number"], select, input[type="file"] {
-      width: 100%; padding: 9px 10px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--surface-2);
-      color: var(--text); font-size: 0.9rem; font-family: inherit;
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 560px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .grid-4 { grid-template-columns: 1fr 1fr; }
     }
-    .field { margin-bottom: 10px; }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    label { display: block; font-size: 0.76rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input[type="text"], input[type="number"], select, input[type="file"] {
+      width: 100%; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); font-size: 0.88rem; font-family: inherit;
+    }
+    .field { margin-bottom: 9px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
     @media (max-width: 480px) { .kpi-grid { grid-template-columns: 1fr 1fr; } }
     .kpi {
       background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 10px;
+      border-radius: 10px; padding: 9px;
     }
-    .kpi .label { font-size: 0.72rem; color: var(--muted); }
-    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
-    .kpi .sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .kpi .label { font-size: 0.7rem; color: var(--muted); }
+    .kpi .val { font-size: 1.1rem; font-weight: 700; margin-top: 2px; }
+    .kpi .sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
 
     .alert {
-      border-radius: 10px; padding: 10px 12px; font-size: 0.84rem;
+      border-radius: 10px; padding: 9px 12px; font-size: 0.82rem;
       margin-bottom: 10px; border: 1px solid var(--border);
     }
     .alert.danger { background: rgba(239,68,68,0.14); border-color: #991b1b; color: #fecaca; }
@@ -168,19 +233,23 @@
     .alert.info { background: rgba(56,189,248,0.12); border-color: #075985; color: #e0f2fe; }
     .alert.success { background: rgba(34,197,94,0.12); border-color: #166534; color: #dcfce7; }
 
-    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; margin-top: 6px; }
-    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 6px; }
+    th, td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.75rem; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .neg { color: #fca5a5; }
     .pos { color: #86efac; }
 
+    .stock-option {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); margin-bottom: 6px; cursor: pointer; font-size: 0.8rem;
+    }
+    .stock-option.selected { border-color: var(--green); background: rgba(34,197,94,0.14); }
+
     .chart-box {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      margin-top: 8px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; margin-top: 8px;
     }
     .chart-legend {
       display: flex; flex-wrap: wrap; gap: 12px;
@@ -190,113 +259,78 @@
       display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle;
     }
     .hidden { display: none !important; }
-    .diag-list { margin: 6px 0 0 18px; padding: 0; font-size: 0.85rem; }
-    .diag-list li { margin-bottom: 4px; }
-    .table-scroll { overflow-x: auto; max-height: 480px; overflow-y: auto; }
+    .diag-list { margin: 5px 0 0 18px; padding: 0; font-size: 0.83rem; }
+    .diag-list li { margin-bottom: 3px; }
+    .table-scroll { overflow-x: auto; max-height: 460px; overflow-y: auto; }
 
-    /* ==================== PLAIN B&W A4 PRINTABLE INSPECTION SHEET (STEP 7B) ==================== */
+    /* Modal for Customer Copy vs Dealer Copy Print Choice */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2,6,23,0.78);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px; z-index: 999;
+    }
+    .modal-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; max-width: 420px; width: 100%;
+    }
+    .modal-box h3 { margin: 0 0 8px 0; font-size: 1.05rem; }
+    .modal-box p { font-size: 0.82rem; color: var(--muted); margin: 0 0 14px 0; }
+
+    /* ==================== PLAIN B&W A4 PRINTABLE BILL (CUSTOMER vs DEALER) ==================== */
     #printSheet { display: none; }
 
     @media print {
-      @page { size: A4 portrait; margin: 11mm; }
+      @page { size: A4 portrait; margin: 10mm; }
       body {
-        background: #ffffff !important;
-        color: #000000 !important;
-        padding: 0 !important;
-        margin: 0 !important;
+        background: #ffffff !important; color: #000000 !important;
+        padding: 0 !important; margin: 0 !important;
         font-family: Arial, Helvetica, sans-serif !important;
-        font-size: 10pt !important;
-        line-height: 1.35 !important;
+        font-size: 9.5pt !important; line-height: 1.32 !important;
       }
-      .container { display: none !important; }
-      #printSheet {
-        display: block !important;
-        color: #000000 !important;
-        background: #ffffff !important;
-      }
+      .container, .modal-backdrop { display: none !important; }
+      #printSheet { display: block !important; color: #000000 !important; background: #ffffff !important; }
       .p-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-end;
-        border-bottom: 2px solid #000000;
-        padding-bottom: 6px;
-        margin-bottom: 10px;
+        display: flex; justify-content: space-between; align-items: flex-end;
+        border-bottom: 2px solid #000000; padding-bottom: 6px; margin-bottom: 8px;
       }
-      .p-title { font-size: 15pt; font-weight: 700; letter-spacing: 0.02em; margin: 0; }
-      .p-sub { font-size: 8.5pt; margin: 2px 0 0 0; }
-      .p-meta { text-align: right; font-size: 8.5pt; }
-      .p-section {
-        margin-bottom: 10px;
-        page-break-inside: avoid;
+      .p-title { font-size: 14pt; font-weight: 700; margin: 0; }
+      .p-sub { font-size: 8.2pt; margin: 2px 0 0 0; }
+      .p-copy-tag {
+        display: inline-block; border: 1.5px solid #000000; padding: 2px 7px;
+        font-size: 8.5pt; font-weight: 700; text-transform: uppercase; margin-bottom: 3px;
       }
+      .p-meta { text-align: right; font-size: 8.2pt; }
+      .p-section { margin-bottom: 9px; page-break-inside: avoid; }
       .p-section-title {
-        font-size: 9.5pt;
-        font-weight: 700;
-        text-transform: uppercase;
-        border-bottom: 1px solid #000000;
-        padding-bottom: 2px;
-        margin: 0 0 6px 0;
+        font-size: 9pt; font-weight: 700; text-transform: uppercase;
+        border-bottom: 1px solid #000000; padding-bottom: 2px; margin: 0 0 5px 0;
       }
-      .p-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
-      }
-      .p-grid-2 {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-      }
-      .p-box {
-        border: 1px solid #000000;
-        padding: 5px 7px;
-      }
-      .p-lbl { font-size: 7.5pt; text-transform: uppercase; }
-      .p-val { font-size: 10.5pt; font-weight: 700; margin-top: 2px; }
-      .p-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 8.8pt;
-      }
+      .p-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+      .p-box { border: 1px solid #000000; padding: 4px 6px; }
+      .p-lbl { font-size: 7.2pt; text-transform: uppercase; }
+      .p-val { font-size: 9.8pt; font-weight: 700; margin-top: 1px; }
+      .p-table { width: 100%; border-collapse: collapse; font-size: 8.4pt; }
       .p-table th, .p-table td {
-        border: 1px solid #000000;
-        padding: 4px 6px;
-        color: #000000 !important;
-        text-align: left;
+        border: 1px solid #000000; padding: 4px 5px; color: #000000 !important; text-align: left;
       }
-      .p-table th { font-weight: 700; background: #f2f2f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .p-table th {
+        font-weight: 700; background: #f0f0f0 !important;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      }
       .p-table td.num, .p-table th.num { text-align: right; }
-      .p-list { margin: 3px 0 0 16px; padding: 0; font-size: 9pt; }
-      .p-list li { margin-bottom: 2px; }
-      .p-quote-banner {
-        border: 2px solid #000000;
-        padding: 8px 10px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 8px;
+      .p-banner {
+        border: 2px solid #000000; padding: 7px 10px;
+        display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
       }
-      .p-quote-main { font-size: 16pt; font-weight: 700; }
+      .p-big { font-size: 15pt; font-weight: 700; }
       .p-sign-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr 1fr;
-        gap: 14px;
-        margin-top: 16px;
-        page-break-inside: avoid;
+        display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;
+        margin-top: 14px; page-break-inside: avoid;
       }
-      .p-sign-line {
-        border-top: 1px solid #000000;
-        padding-top: 4px;
-        font-size: 8.5pt;
-        margin-top: 28px;
-      }
+      .p-sign-line { border-top: 1px solid #000000; padding-top: 4px; font-size: 8.2pt; margin-top: 26px; }
       .p-foot {
-        margin-top: 10px;
-        font-size: 7.5pt;
-        border-top: 1px dashed #000000;
-        padding-top: 4px;
-        display: flex;
-        justify-content: space-between;
+        margin-top: 8px; font-size: 7.4pt; border-top: 1px dashed #000000;
+        padding-top: 4px; display: flex; justify-content: space-between;
       }
     }
   </style>
@@ -306,7 +340,7 @@
     <header>
       <div>
         <h1>AI Tyre Worth Analyzer</h1>
-        <div class="subtitle">Universal Live Scanner + 12-Segment Catalog + 5-Fold CV ML</div>
+        <div class="subtitle">Dealer Inspection, 2D Vehicle Scanner, Shop Inventory &amp; Billing OS</div>
       </div>
       <button class="btn btn-sm" id="btnRefresh">Refresh</button>
     </header>
@@ -317,16 +351,81 @@
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" data-tab="inspect">Inspect &amp; Quote</button>
+      <button class="tab-btn active" data-tab="inspect">Inspect &amp; Bill</button>
+      <button class="tab-btn" data-tab="inventory">Shop Inventory</button>
       <button class="tab-btn" data-tab="market">Market Feed</button>
       <button class="tab-btn" data-tab="analytics">Accuracy &amp; ML</button>
     </div>
 
-    <!-- ===================== TAB 1: INSPECT & QUOTE ===================== -->
+    <datalist id="sizeDatalist"></datalist>
+
+    <!-- ===================== TAB 1: DEALER INSPECT & MULTI-WHEEL BILL ===================== -->
     <section id="tab-inspect">
+      <!-- STEP 1: VEHICLE TYPE, 2D TOP-VIEW MAP & DEFAULT CUSTOMER CHOICE -->
       <div class="card">
         <h2>
-          <span>1. Visual Tyre Inspection</span>
+          <span>1. Select Vehicle &amp; Tap Wheel to Scan</span>
+          <span class="pill info" id="scannedCountPill">0 Wheels Scanned</span>
+        </h2>
+
+        <div class="veh-grid">
+          <button class="veh-btn" data-veh="2W">2-Wheeler</button>
+          <button class="veh-btn" data-veh="3W">3-Wheeler</button>
+          <button class="veh-btn active" data-veh="4W">4-Wheeler</button>
+          <button class="veh-btn" data-veh="MULTI">&gt;4 Wheels</button>
+          <button class="veh-btn" data-veh="LOOSE">Loose Wheel</button>
+        </div>
+
+        <!-- Dynamic Axle Controls for >4 Wheels -->
+        <div id="multiAxleControls" class="multi-controls hidden">
+          <button class="btn" id="btnPreset6W">6W</button>
+          <button class="btn" id="btnPreset10W">10W</button>
+          <button class="btn" id="btnPreset12W">12W</button>
+          <button class="btn" id="btnPreset16W">16W</button>
+          <button class="btn btn-primary" id="btnAddFrontAxle">+ Front Steer (2W)</button>
+          <button class="btn" id="btnRemFrontAxle">- Front</button>
+          <button class="btn btn-primary" id="btnAddRearDual">+ Rear Dual (4W)</button>
+          <button class="btn btn-primary" id="btnAddRearSingle">+ Rear Single (2W)</button>
+          <button class="btn" id="btnRemRearAxle">- Rear</button>
+        </div>
+
+        <!-- 4W Optional Spare Toggle -->
+        <div id="spareToggleRow" class="toggle-row" style="margin-bottom:8px;">
+          <span><strong>Include Spare Wheel on 4-Wheeler Map</strong></span>
+          <input type="checkbox" id="spareToggle" />
+        </div>
+
+        <!-- 2D Interactive Top-View Vehicle Map (Front Facing LEFT) -->
+        <div id="vehicleMapBox" class="veh-map-box">
+          <div class="veh-map-header">
+            <span><strong>◀ FRONT OF VEHICLE (LEFT)</strong> | Tap any tyre to open camera</span>
+            <span id="vehicleLayoutSummary">4-Wheeler (4 Wheels)</span>
+          </div>
+          <div id="vehicleSvgWrap"></div>
+        </div>
+
+        <!-- Loose Wheel Tray (shown when LOOSE selected) -->
+        <div id="looseWheelBox" class="veh-map-box hidden">
+          <div class="veh-map-header">
+            <span><strong>Off-Vehicle Loose Tyres</strong> — Tap a tyre slot to scan</span>
+            <button class="btn btn-sm btn-primary" id="btnAddLoose">+ Add Loose Tyre</button>
+          </div>
+          <div id="looseTray" class="loose-tray"></div>
+        </div>
+
+        <!-- Global Default Customer Request (Can Override Per Wheel) -->
+        <label style="margin-top:6px;">Customer Default Requirement (Overridable per wheel tab below)</label>
+        <div class="intent-grid">
+          <button class="intent-btn active" data-intent="NEW">New Tyre Exchange</button>
+          <button class="intent-btn" data-intent="USED">Used Tyre Swap</button>
+          <button class="intent-btn" data-intent="CASH_ONLY">Cash Buyback Only</button>
+        </div>
+      </div>
+
+      <!-- STEP 2: ACTIVE WHEEL CAMERA SCANNER / UPLOAD -->
+      <div class="card hidden" id="scannerCard">
+        <h2>
+          <span id="scannerTitle">Scanning Wheel: --</span>
           <span class="pill info" id="scanStateBadge">Ready</span>
         </h2>
 
@@ -338,12 +437,11 @@
         <label class="toggle-row" for="coinToggle">
           <span>
             <strong>₹5 Coin Scale Calibration (23 mm)</strong><br>
-            <span style="color:var(--muted);font-size:0.76rem">Rest a ₹5 coin in a tread groove for mm precision</span>
+            <span style="color:var(--muted);font-size:0.74rem">Rest a ₹5 coin in a tread groove for mm precision</span>
           </span>
           <input type="checkbox" id="coinToggle" />
         </label>
 
-        <!-- MODE A: LIVE AI-GATED SCANNER -->
         <div id="livePane">
           <div class="camera-wrap">
             <video id="videoEl" playsinline autoplay muted></video>
@@ -352,11 +450,11 @@
               <span class="hud-badge" id="passBadge">Pass 1/2: Tread Grooves</span>
               <span class="hud-badge" id="fpsBadge">Focus: --</span>
             </div>
-            <div class="hud-bottom" id="hudMessage">Tap "Start Live Scan" and point camera at tread grooves</div>
+            <div class="hud-bottom" id="hudMessage">Point camera at tread grooves — holds steady to auto-lock</div>
           </div>
 
           <div class="cam-controls">
-            <button class="btn btn-primary" id="btnStartScan">Start Live Scan</button>
+            <button class="btn btn-primary" id="btnStartScan">Start Camera</button>
             <button class="btn hidden" id="btnTorch">Torch: Off</button>
             <button class="btn hidden" id="btnManualSnap">Snap Now</button>
             <button class="btn hidden" id="btnSkipSidewall">Skip Sidewall</button>
@@ -365,7 +463,6 @@
           <canvas id="workCanvas" class="hidden"></canvas>
         </div>
 
-        <!-- MODE B: DUAL-PHOTO UPLOAD -->
         <div id="uploadPane" class="hidden">
           <div class="grid-2">
             <div class="field">
@@ -391,30 +488,105 @@
           </div>
         </div>
 
-        <div id="aiInspectionBox" class="alert info hidden" style="margin-top:10px;margin-bottom:0;"></div>
+        <div id="aiInspectionBox" class="alert info hidden" style="margin-top:8px;"></div>
+
+        <!-- Post-Scan Decision Banner: Scan Another Wheel OR Complete Scan -->
+        <div id="postScanPrompt" class="alert success hidden" style="margin-top:8px;margin-bottom:0;">
+          <div style="font-weight:700;margin-bottom:6px;" id="postScanPromptText">Wheel scanned!</div>
+          <div class="grid-2">
+            <button class="btn btn-primary" id="btnScanAnother">Tap Another Wheel on Map</button>
+            <button class="btn btn-green" id="btnCompleteScan">Complete Scan &amp; Go to Billing</button>
+          </div>
+        </div>
       </div>
 
-      <!-- STEP 2: SPECIFICATIONS & TREAD FORM -->
-      <div class="card">
+      <!-- STEP 3: PER-WHEEL INDEPENDENT TABS (SPECS, STOCK PICKER, DIAGNOSTICS) -->
+      <div class="card hidden" id="wheelTabsCard">
         <h2>
-          <span>2. Tyre Specs &amp; Measurements</span>
-          <span class="pill" id="segmentBadge">Any Size Supported</span>
+          <span>2. Scanned Wheels (Independent Tabs)</span>
+          <button class="btn btn-sm btn-danger" id="btnRemoveWheel">Remove Tab</button>
         </h2>
 
-        <div class="grid-2">
+        <div id="wheelTabsBar" class="wheel-tabs"></div>
+
+        <!-- Per-Wheel Intent Override -->
+        <div class="grid-2" style="margin-bottom:8px;">
           <div class="field">
-            <label for="sizeInput">Tyre Size (Search 195+ or type ANY size)</label>
-            <input type="text" id="sizeInput" list="sizeDatalist" value="185/65 R15" placeholder="e.g. 2.50-16, 185/65 R15, 305/30 R21, 10.00 R20" />
-            <datalist id="sizeDatalist"></datalist>
+            <label for="wheelIntentOverride">Action for This Wheel (Override)</label>
+            <select id="wheelIntentOverride">
+              <option value="NEW">New Tyre Exchange (100% Trade Credit)</option>
+              <option value="USED">Used Tyre Swap from Stock (100% Credit)</option>
+              <option value="CASH_ONLY">Cash Buyback Only (85% Cash Payout)</option>
+              <option value="INSPECT_ONLY">Inspect Only (No Trade / No Sale)</option>
+            </select>
           </div>
           <div class="field">
-            <label for="quantityInput">Matched Set Quantity</label>
-            <select id="quantityInput">
-              <option value="1">1 Tyre (Single)</option>
-              <option value="2">2 Tyres (Matched Axle Pair)</option>
-              <option value="3">3 Tyres (Odd Set)</option>
-              <option value="4">4 Tyres (Matched Full Set)</option>
-            </select>
+            <label for="customCreditInput">Agreed Trade-In Credit ₹ (Auto or Edit)</label>
+            <input type="number" id="customCreditInput" min="0" step="10" />
+          </div>
+        </div>
+
+        <div id="steerSafetyAlert" class="alert danger hidden"></div>
+        <div id="intakeStatusBanner" class="alert info"></div>
+        <div id="fraudAlertBox" class="alert danger hidden"></div>
+
+        <!-- REPLACEMENT PICKER (NEW SKU OR EXACT-SIZE USED STOCK) -->
+        <div id="replacementBox" class="chart-box" style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong id="replacementBoxTitle" style="font-size:0.86rem;">Replacement Selection</strong>
+            <button class="btn btn-sm" id="btnRecheckStock">Check Exact Stock</button>
+          </div>
+
+          <!-- New Tyre Replacement Picker -->
+          <div id="newRepPane">
+            <div class="field">
+              <label for="newSkuSelect">Select Brand-New Tyre from Shop Stock (Exact Size)</label>
+              <select id="newSkuSelect"></select>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="newRepLabel">Replacement Brand &amp; Model (on Bill)</label>
+                <input type="text" id="newRepLabel" placeholder="e.g. MRF ZVTV / Michelin Primacy 4" />
+              </div>
+              <div class="field">
+                <label for="newRepPrice">Counter Selling Price (₹)</label>
+                <input type="number" id="newRepPrice" min="0" step="50" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Used Tyre Replacement Picker -->
+          <div id="usedRepPane" class="hidden">
+            <div class="grid-2" style="margin-bottom:8px;">
+              <div class="field" style="margin-bottom:0;">
+                <label for="usedMinTreadFilter">Customer Minimum Tread Requested</label>
+                <select id="usedMinTreadFilter">
+                  <option value="0">All Safe Stock (40%+)</option>
+                  <option value="50">50%+ Tread Remaining</option>
+                  <option value="60">60%+ Tread Remaining</option>
+                  <option value="70">70%+ Tread Remaining</option>
+                  <option value="80">80%+ Tread Remaining</option>
+                </select>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="usedRepPrice">Selected Used Selling Price (₹)</label>
+                <input type="number" id="usedRepPrice" min="0" step="50" />
+              </div>
+            </div>
+            <div id="usedMatchList"></div>
+          </div>
+        </div>
+
+        <!-- Wheel Specs & 3-Zone Tread Form -->
+        <h3>Scanned Tyre Specs &amp; 3-Zone Measurements</h3>
+        <div class="grid-2">
+          <div class="field">
+            <label for="sizeInput">Tyre Size (Exact ISO / Any Size)</label>
+            <input type="text" id="sizeInput" list="sizeDatalist" placeholder="e.g. 185/65 R15, 100/80-17, 295/80 R22.5" />
+          </div>
+          <div class="field">
+            <label for="brandModelInput">Scanned Brand &amp; Model</label>
+            <input type="text" id="brandModelInput" placeholder="e.g. MRF ZVTV" />
           </div>
         </div>
 
@@ -424,8 +596,11 @@
             <select id="brandTierInput"></select>
           </div>
           <div class="field">
-            <label for="brandModelInput">Brand &amp; Model (Auto-read or manual)</label>
-            <input type="text" id="brandModelInput" placeholder="e.g. MRF ZVTV, Michelin Primacy 4" />
+            <label for="dotWeek">DOT Mfg Week / Year</label>
+            <div class="grid-2" style="gap:6px;">
+              <input type="number" id="dotWeek" min="1" max="52" value="26" placeholder="Wk" />
+              <input type="number" id="dotYear" min="2010" max="2027" value="2024" placeholder="Year" />
+            </div>
           </div>
         </div>
 
@@ -444,153 +619,245 @@
           </div>
         </div>
 
-        <div class="grid-2">
+        <div class="grid-3">
           <div class="field">
-            <label for="dotWeek">DOT Mfg Week (1–52)</label>
-            <input type="number" id="dotWeek" min="1" max="52" value="26" />
+            <label for="wearInput">Wear Pattern</label>
+            <select id="wearInput"></select>
           </div>
           <div class="field">
-            <label for="dotYear">DOT Mfg Year</label>
-            <input type="number" id="dotYear" min="2010" max="2027" value="2024" />
+            <label for="defectInput">Visible Defects</label>
+            <select id="defectInput"></select>
+          </div>
+          <div class="field">
+            <label for="internalInput">Internal Liner</label>
+            <select id="internalInput"></select>
           </div>
         </div>
 
-        <div class="field">
-          <label for="wearInput">Tread Wear Pattern</label>
-          <select id="wearInput"></select>
-        </div>
-        <div class="field">
-          <label for="defectInput">Visible Sidewall / Tread Defects</label>
-          <select id="defectInput"></select>
-        </div>
-        <div class="field">
-          <label for="internalInput">Internal Liner Check</label>
-          <select id="internalInput"></select>
-        </div>
+        <button class="btn btn-primary btn-full" id="btnRecalcWheel">Update Valuation &amp; Stock Check for This Wheel</button>
 
-        <button class="btn btn-primary btn-full" id="btnEvaluate">Calculate Universal Trade-In Worth</button>
+        <!-- Per-Wheel KPIs, Diagnostics & Waterfall -->
+        <div id="wheelMetricsArea" style="margin-top:12px;">
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="label">Exchange / Cash Quote</div>
+              <div class="val" id="wKpiQuote">₹0</div>
+              <div class="sub" id="wKpiRange">--</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Live New MRP</div>
+              <div class="val" id="wKpiMrp">₹0</div>
+              <div class="sub" id="wKpiSource">--</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Tread Life &amp; Safety</div>
+              <div class="val" id="wKpiLife">0%</div>
+              <div class="sub" id="wKpiSafety">--</div>
+            </div>
+          </div>
+
+          <h3>Position-Aware Chassis Diagnostics</h3>
+          <ul class="diag-list" id="wDiagList"></ul>
+
+          <h3>Valuation Waterfall &amp; CPCB EPR</h3>
+          <table>
+            <thead><tr><th>Factor</th><th class="num">Impact</th><th class="num">Running (₹)</th></tr></thead>
+            <tbody id="wWaterfallBody"></tbody>
+          </table>
+          <div class="alert info" id="wEprBox" style="margin-top:8px;margin-bottom:0;"></div>
+        </div>
       </div>
 
-      <!-- STEP 3: VALUATION, DIAGNOSTICS, ANTI-FRAUD, CPCB EPR & PRINT SHEET -->
-      <div id="resultsContainer" class="hidden">
-        <div id="fraudAlertBox" class="alert danger hidden"></div>
+      <!-- STEP 4: FINAL CONSOLIDATED BILLING & DUAL A4 PRINT -->
+      <div class="card hidden" id="billingCard">
+        <h2>
+          <span>3. Final Consolidated Bill &amp; Inventory Settlement</span>
+          <span class="pill ok" id="billStatusPill">Draft Estimate</span>
+        </h2>
 
-        <div class="card">
-          <h2>
-            <span>3. Trade-In Valuation &amp; Negotiation Band</span>
-            <span class="pill ok" id="routeBadge">--</span>
-          </h2>
-
-          <div class="kpi-grid">
-            <div class="kpi">
-              <div class="label" id="mainQuoteLabel">Fair Trade-In Worth</div>
-              <div class="val" id="kpiQuote">₹0</div>
-              <div class="sub" id="kpiRange">Range: --</div>
-            </div>
-            <div class="kpi">
-              <div class="label">Live New MRP (Single)</div>
-              <div class="val" id="kpiMrp">₹0</div>
-              <div class="sub" id="kpiSource">--</div>
-            </div>
-            <div class="kpi">
-              <div class="label">Usable Tread Life</div>
-              <div class="val" id="kpiLife">0%</div>
-              <div class="sub" id="kpiAge">Age: --</div>
-            </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="shopNameInput">Shop / Dealer Name (Saved on Device)</label>
+            <input type="text" id="shopNameInput" placeholder="e.g. Sri Murugan Tyre Works, Chennai" />
           </div>
+          <div class="field">
+            <label for="vehicleRegInput">Vehicle Reg No. (Optional)</label>
+            <input type="text" id="vehicleRegInput" placeholder="e.g. TN 09 CX 4421" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="custNameInput">Customer Name (Optional)</label>
+            <input type="text" id="custNameInput" placeholder="Customer Name" />
+          </div>
+          <div class="field">
+            <label for="custPhoneInput">Customer Phone (Optional)</label>
+            <input type="text" id="custPhoneInput" placeholder="10-digit mobile" />
+          </div>
+        </div>
 
-          <div id="autoDiscoverNotice" class="alert success hidden"></div>
-
-          <button class="btn btn-full" id="btnPrintA4" style="margin-bottom:10px;border-color:#94a3b8;">
-            Print / Save Plain B&amp;W A4 Inspection Sheet
-          </button>
-
-          <h3>3-Tier Circular Routing</h3>
+        <div class="table-scroll">
           <table>
             <thead>
-              <tr><th>Circular Valuation Tier</th><th class="num">Single Tyre (₹)</th></tr>
+              <tr>
+                <th>Pos</th>
+                <th>Scanned Tyre</th>
+                <th>Action / Replacement</th>
+                <th class="num">Price ₹</th>
+                <th class="num">Credit ₹</th>
+                <th class="num">Net ₹</th>
+              </tr>
             </thead>
-            <tbody id="tierTableBody"></tbody>
-          </table>
-
-          <h3>Explainable Valuation Waterfall</h3>
-          <table>
-            <thead>
-              <tr><th>Valuation Factor</th><th class="num">Impact</th><th class="num">Running (₹)</th></tr>
-            </thead>
-            <tbody id="waterfallBody"></tbody>
+            <tbody id="billSummaryBody"></tbody>
           </table>
         </div>
 
-        <div class="card">
-          <h2>
-            <span>4. Chassis Diagnostics &amp; Safety</span>
-            <span class="pill" id="safetyBadge">--</span>
-          </h2>
-          <div class="grid-2" style="margin-bottom:8px;">
-            <div class="kpi">
-              <div class="label">Est. Safe Remaining Distance</div>
-              <div class="val" id="kpiSafeKm">--</div>
-              <div class="sub" id="kpiLegalFloor">Legal limit: --</div>
-            </div>
-            <div class="kpi">
-              <div class="label">Detected Segment &amp; Fitment</div>
-              <div class="val" style="font-size:1rem;" id="kpiCategory">--</div>
-              <div class="sub" id="kpiVehicles">--</div>
-            </div>
+        <div class="kpi-grid" style="margin-top:10px;">
+          <div class="kpi">
+            <div class="label">Total Replacement</div>
+            <div class="val" id="billRepTotal">₹0</div>
+            <div class="sub">New / Used Outgoing</div>
           </div>
-          <ul class="diag-list" id="diagList"></ul>
+          <div class="kpi">
+            <div class="label">Total Trade Credit</div>
+            <div class="val" id="billCreditTotal">₹0</div>
+            <div class="sub" id="billPairNote">Auto Pair Bonus Check</div>
+          </div>
+          <div class="kpi">
+            <div class="label" id="billNetLabel">Net Payable</div>
+            <div class="val" id="billNetTotal">₹0</div>
+            <div class="sub" id="billProfitSub">Dealer Est. Margin: ₹0</div>
+          </div>
         </div>
 
-        <div class="card">
-          <h2>
-            <span>5. India CPCB Waste Tyre EPR &amp; Sustainability</span>
-            <span class="pill info">Schedule IX</span>
-          </h2>
-          <div class="kpi-grid">
-            <div class="kpi">
-              <div class="label">Total Casing Mass</div>
-              <div class="val" id="eprMass">--</div>
-              <div class="sub" id="eprSteel">Steel cord: --</div>
-            </div>
-            <div class="kpi">
-              <div class="label">Recoverable Rubber</div>
-              <div class="val" id="eprRubber">--</div>
-              <div class="sub" id="eprScrap">Floor: --</div>
-            </div>
-            <div class="kpi">
-              <div class="label">Est. CO₂ Saved</div>
-              <div class="val" id="eprCo2">--</div>
-              <div class="sub">vs. virgin mfg</div>
-            </div>
-          </div>
-          <div class="alert info" id="eprChannelBox" style="margin-bottom:0;"></div>
-        </div>
+        <div id="billSavedBanner" class="alert success hidden"></div>
 
-        <!-- STEP 4: DEALER QUOTE FEEDBACK LOGGER -->
-        <div class="card">
-          <h2>6. Log Actual Dealer Quote (Trains ML Model)</h2>
-          <div class="grid-3">
-            <div class="field">
-              <label for="fbBrand">Tyre Brand</label>
-              <input type="text" id="fbBrand" placeholder="MRF, CEAT..." />
-            </div>
-            <div class="field">
-              <label for="fbDealer">Actual Dealer Quote (₹)</label>
-              <input type="number" id="fbDealer" min="0" step="50" value="0" />
-            </div>
-            <div class="field">
-              <label for="fbVernier">Vernier Depth (mm)</label>
-              <input type="number" id="fbVernier" min="0" max="45" step="0.1" value="0" />
-            </div>
-          </div>
-          <button class="btn btn-green btn-full" id="btnSaveFeedback">Save Scan &amp; Ground Truth to Supabase</button>
-          <div id="fbStatusMsg" class="subtitle" style="margin-top:8px;"></div>
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="btn btn-green" id="btnFinalizeBill">Finalize Bill &amp; Update Inventory</button>
+          <button class="btn btn-primary" id="btnOpenPrintModal">Print / Save A4 Bill (Choose Copy)</button>
         </div>
       </div>
     </section>
 
-    <!-- ===================== TAB 2: LIVE MARKET FEED ===================== -->
+    <!-- ===================== TAB 2: UNIFIED SHOP INVENTORY ===================== -->
+    <section id="tab-inventory" class="hidden">
+      <div class="card">
+        <h2>
+          <span>Unified Shop Inventory &amp; Walk-In Stock Lookup</span>
+          <span class="pill info" id="invSweepPill">Auto-Sweeper Active</span>
+        </h2>
+
+        <!-- Instant Walk-In Customer Exact-Size Search -->
+        <div class="chart-box" style="margin-bottom:12px;">
+          <strong style="font-size:0.86rem;">Instant Exact-Size Stock Search (Walk-In Customer)</strong>
+          <div class="grid-3" style="margin-top:8px;">
+            <div class="field" style="margin-bottom:0;">
+              <label for="invSearchSize">Exact Tyre Size</label>
+              <input type="text" id="invSearchSize" list="sizeDatalist" placeholder="e.g. 185/65 R15" />
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label for="invSearchMinTread">Min Used Tread %</label>
+              <select id="invSearchMinTread">
+                <option value="0">Any Safe Tread</option>
+                <option value="50">50%+ Tread</option>
+                <option value="60">60%+ Tread</option>
+                <option value="70">70%+ Tread</option>
+                <option value="80">80%+ Tread</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom:0;display:flex;align-items:flex-end;">
+              <button class="btn btn-primary btn-full" id="btnWalkinSearch">Search Exact Stock</button>
+            </div>
+          </div>
+          <div id="walkinMatchBox" class="hidden" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="inv-sub-tabs">
+          <button class="inv-sub-btn active" data-inv="NEW">New Stock (<span id="cntNew">0</span>)</button>
+          <button class="inv-sub-btn" data-inv="IN_STOCK">Used Stock (<span id="cntUsed">0</span>)</button>
+          <button class="inv-sub-btn" data-inv="RETREAD_QUEUE">Retread (<span id="cntRetread">0</span>)</button>
+          <button class="inv-sub-btn" data-inv="SCRAP_BIN">Scrap Bin (<span id="cntScrap">0</span>)</button>
+          <button class="inv-sub-btn" data-inv="BILLS">Recent Bills</button>
+        </div>
+
+        <!-- NEW TYRE STOCK PANE -->
+        <div id="invPaneNew">
+          <div class="chart-box" style="margin-bottom:10px;">
+            <strong style="font-size:0.84rem;">+ Receive Brand-New Stock Into Inventory</strong>
+            <div class="grid-4" style="margin-top:8px;">
+              <div class="field"><label>Size *</label><input type="text" id="rnSize" list="sizeDatalist" placeholder="185/65 R15" /></div>
+              <div class="field"><label>Brand *</label><input type="text" id="rnBrand" placeholder="MRF, Michelin" /></div>
+              <div class="field"><label>Model</label><input type="text" id="rnModel" placeholder="ZVTV, Primacy 4" /></div>
+              <div class="field"><label>Qty Add *</label><input type="number" id="rnQty" min="1" value="4" /></div>
+              <div class="field"><label>Dealer Cost ₹</label><input type="number" id="rnCost" min="0" step="50" value="4800" /></div>
+              <div class="field"><label>Counter Price ₹ *</label><input type="number" id="rnSell" min="0" step="50" value="5900" /></div>
+              <div class="field"><label>Min Alert</label><input type="number" id="rnAlert" min="0" value="2" /></div>
+              <div class="field" style="display:flex;align-items:flex-end;">
+                <button class="btn btn-green btn-full" id="btnReceiveNew">Save Stock</button>
+              </div>
+            </div>
+            <div id="rnStatusMsg" class="subtitle"></div>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Size</th>
+                  <th>Brand &amp; Model</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Cost ₹</th>
+                  <th class="num">Sell ₹</th>
+                  <th>Adjust</th>
+                </tr>
+              </thead>
+              <tbody id="newStockBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- USED / RETREAD / SCRAP STOCK PANE -->
+        <div id="invPaneUsed" class="hidden">
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th>Size &amp; Brand</th>
+                  <th>Grade / Tread</th>
+                  <th>DOT / Axle</th>
+                  <th class="num">Buy / Sell ₹</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="usedStockBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- RECENT BILLS PANE -->
+        <div id="invPaneBills" class="hidden">
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Bill ID</th>
+                  <th>Date</th>
+                  <th>Vehicle / Customer</th>
+                  <th class="num">Net ₹</th>
+                  <th class="num">Profit ₹</th>
+                  <th>Reprint</th>
+                </tr>
+              </thead>
+              <tbody id="recentBillsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 3: LIVE MARKET FEED ===================== -->
     <section id="tab-market" class="hidden">
       <div class="card">
         <h2>
@@ -598,18 +865,12 @@
           <span class="pill" id="marketCountPill">0 rows</span>
         </h2>
         <div class="field">
-          <input type="text" id="marketSearch" placeholder="Filter by size, category, or source (e.g. R15, Truck, AI_Verified_Web)..." />
+          <input type="text" id="marketSearch" placeholder="Filter by size, category, or source..." />
         </div>
         <div class="table-scroll">
           <table>
             <thead>
-              <tr>
-                <th>Date</th>
-                <th>Size</th>
-                <th>Category</th>
-                <th class="num">7d MRP</th>
-                <th>Source</th>
-              </tr>
+              <tr><th>Date</th><th>Size</th><th>Category</th><th class="num">7d MRP</th><th>Source</th></tr>
             </thead>
             <tbody id="marketTableBody"></tbody>
           </table>
@@ -617,14 +878,14 @@
       </div>
     </section>
 
-    <!-- ===================== TAB 3: ACCURACY & ML VALIDATION (STEP 7A) ===================== -->
+    <!-- ===================== TAB 4: ACCURACY & ML VALIDATION ===================== -->
     <section id="tab-analytics" class="hidden">
       <div class="card">
         <h2>
           <span>5-Fold Cross-Validation ML Gate</span>
           <span class="pill info" id="anGateBadge">Checking...</span>
         </h2>
-        <div id="anGateBanner" class="alert info">Loading ground-truth validation data from Supabase...</div>
+        <div id="anGateBanner" class="alert info">Loading ground-truth validation data...</div>
 
         <div class="kpi-grid">
           <div class="kpi">
@@ -650,14 +911,14 @@
           <div class="chart-legend">
             <span><span class="dot" style="background:#94a3b8;"></span>Base Engineering Formula</span>
             <span><span class="dot" style="background:#22c55e;"></span>5-Fold CV ML Prediction</span>
-            <span>--- Perfect Agreement (y = x)</span>
+            <span>--- Perfect Fit (y = x)</span>
           </div>
         </div>
       </div>
 
       <div class="card">
         <h2>
-          <span>Vision Tread Depth vs. Vernier Caliper (mm)</span>
+          <span>Vision Depth vs. Vernier Caliper (mm)</span>
           <span class="pill" id="anDepthCountPill">0 pairs</span>
         </h2>
         <div class="kpi-grid">
@@ -677,55 +938,42 @@
             <div class="sub" id="anUncalN">Samples: 0</div>
           </div>
         </div>
-
         <div class="chart-box">
           <div id="depthScatterBox"></div>
           <div class="chart-legend">
-            <span><span class="dot" style="background:#38bdf8;"></span>₹5 Coin Scale Calibrated</span>
+            <span><span class="dot" style="background:#38bdf8;"></span>₹5 Coin Calibrated</span>
             <span><span class="dot" style="background:#f59e0b;"></span>Uncalibrated Vision</span>
-            <span>--- Perfect Agreement (y = x)</span>
+            <span>--- Perfect Fit (y = x)</span>
           </div>
         </div>
       </div>
 
       <div class="card">
         <h2>
-          <span>Segment Pricing Error &amp; Fleet Rollup</span>
+          <span>Segment Error &amp; Fleet Summary</span>
           <span class="pill info" id="anEprTotalPill">0 kg EPR</span>
         </h2>
         <div class="grid-2" style="margin-bottom:10px;">
           <div>
-            <h3>Error by Vehicle Segment</h3>
+            <h3>Error by Segment</h3>
             <table>
-              <thead>
-                <tr><th>Segment</th><th class="num">N</th><th class="num">Base MAE</th><th class="num">ML MAE</th></tr>
-              </thead>
+              <thead><tr><th>Segment</th><th class="num">N</th><th class="num">Base MAE</th><th class="num">ML MAE</th></tr></thead>
               <tbody id="anSegmentBody"></tbody>
             </table>
           </div>
           <div>
-            <h3>Top Diagnosed Chassis Faults</h3>
+            <h3>Top Chassis Faults</h3>
             <table>
-              <thead>
-                <tr><th>Diagnosed Condition</th><th class="num">Scans</th></tr>
-              </thead>
+              <thead><tr><th>Condition</th><th class="num">Scans</th></tr></thead>
               <tbody id="anFaultsBody"></tbody>
             </table>
           </div>
         </div>
-
-        <h3>Recent Validation Logs (Last 25 Scans)</h3>
+        <h3>Recent Validation Logs</h3>
         <div class="table-scroll">
           <table>
             <thead>
-              <tr>
-                <th>Date</th>
-                <th>Size</th>
-                <th class="num">AI mm</th>
-                <th class="num">Vernier</th>
-                <th class="num">Pred ₹</th>
-                <th class="num">Dealer ₹</th>
-              </tr>
+              <tr><th>Date</th><th>Size</th><th class="num">AI mm</th><th class="num">Vernier</th><th class="num">Pred ₹</th><th class="num">Dealer ₹</th></tr>
             </thead>
             <tbody id="anRecentLogsBody"></tbody>
           </table>
@@ -734,1060 +982,22 @@
     </section>
   </div>
 
-  <!-- ===================== PLAIN B&W A4 PRINTABLE INSPECTION SHEET (STEP 7B) ===================== -->
-  <div id="printSheet">
-    <div class="p-header">
-      <div>
-        <h1 class="p-title">TYRE INSPECTION &amp; TRADE-IN VALUATION REPORT</h1>
-        <p class="p-sub">AI Tyre Worth Analyzer — Universal 3-Tier Circular Routing &amp; CPCB Schedule IX Assessment</p>
+  <!-- ===================== PRINT COPY SELECTOR MODAL ===================== -->
+  <div id="printModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>Select Plain B&amp;W A4 Printout Copy</h3>
+      <p>Choose whether to print the clean customer invoice or the full internal dealer audit sheet with margins and inventory tags.</p>
+      <div style="display:grid;gap:8px;">
+        <button class="btn btn-primary btn-full" id="btnPrintCustomerCopy">Print Customer Copy (Clean B&amp;W Invoice)</button>
+        <button class="btn btn-green btn-full" id="btnPrintDealerCopy">Print Dealer Copy (Full Audit, Margins &amp; Stock IDs)</button>
+        <button class="btn btn-full" id="btnClosePrintModal">Cancel</button>
       </div>
-      <div class="p-meta">
-        <div><strong>Report ID:</strong> <span id="pReportId">--</span></div>
-        <div><strong>Date:</strong> <span id="pDate">--</span></div>
-        <div><strong>Market Feed:</strong> <span id="pFeed">--</span></div>
-      </div>
-    </div>
-
-    <div class="p-quote-banner">
-      <div>
-        <div class="p-lbl" id="pQuoteTitle">RECOMMENDED FAIR TRADE-IN VALUATION</div>
-        <div class="p-quote-main" id="pQuoteVal">₹0</div>
-        <div style="font-size:8.5pt;" id="pQuoteBand">Fair Negotiation Range: --</div>
-      </div>
-      <div style="text-align:right;">
-        <div class="p-lbl">CIRCULAR ECONOMY ROUTE</div>
-        <div style="font-size:11pt;font-weight:700;" id="pRoute">--</div>
-        <div style="font-size:8.5pt;" id="pSafetyLine">Safety Status: --</div>
-      </div>
-    </div>
-
-    <div class="p-section">
-      <div class="p-section-title">1. Tyre Identification &amp; Physical Specifications</div>
-      <div class="p-grid">
-        <div class="p-box"><div class="p-lbl">Tyre Size</div><div class="p-val" id="pSize">--</div></div>
-        <div class="p-box"><div class="p-lbl">Vehicle Segment</div><div class="p-val" id="pCategory">--</div></div>
-        <div class="p-box"><div class="p-lbl">Brand / Model</div><div class="p-val" id="pBrand">--</div></div>
-        <div class="p-box"><div class="p-lbl">Quantity / Set</div><div class="p-val" id="pQty">--</div></div>
-        <div class="p-box"><div class="p-lbl">DOT Code / Age</div><div class="p-val" id="pDotAge">--</div></div>
-        <div class="p-box"><div class="p-lbl">Live New MRP (1 pc)</div><div class="p-val" id="pMrp">--</div></div>
-        <div class="p-box"><div class="p-lbl">OEM / Legal Depth</div><div class="p-val" id="pOemLegal">--</div></div>
-        <div class="p-box"><div class="p-lbl">Casing Mass (1 pc)</div><div class="p-val" id="pWeight">--</div></div>
-      </div>
-    </div>
-
-    <div class="p-section">
-      <div class="p-section-title">2. 3-Zone Tread Depth Profile &amp; Mechanical Condition</div>
-      <div class="p-grid">
-        <div class="p-box"><div class="p-lbl">Inner / Center / Outer</div><div class="p-val" id="pDepths">--</div></div>
-        <div class="p-box"><div class="p-lbl">Usable Tread Life</div><div class="p-val" id="pLife">--</div></div>
-        <div class="p-box"><div class="p-lbl">Est. Safe Remaining km</div><div class="p-val" id="pSafeKm">--</div></div>
-        <div class="p-box"><div class="p-lbl">Scale Calibration</div><div class="p-val" id="pScale">--</div></div>
-      </div>
-      <table class="p-table" style="margin-top:6px;">
-        <tr>
-          <th>Wear Pattern</th><td id="pWear">--</td>
-          <th>Sidewall / Tread Defects</th><td id="pDefect">--</td>
-        </tr>
-        <tr>
-          <th>Internal Liner Check</th><td id="pInternal">--</td>
-          <th>Anti-Fraud / Tampering</th><td id="pFraud">None Detected</td>
-        </tr>
-      </table>
-      <div style="margin-top:5px;">
-        <strong style="font-size:8.5pt;">CHASSIS &amp; WEAR DIAGNOSTICS:</strong>
-        <ul class="p-list" id="pDiagList"></ul>
-      </div>
-    </div>
-
-    <div class="p-section">
-      <div class="p-section-title">3. 3-Tier Circular Valuation Breakdown &amp; Rupee Waterfall (Per Tyre)</div>
-      <div class="p-grid-2">
-        <table class="p-table">
-          <thead><tr><th>Circular Valuation Tier</th><th class="num">Amount (₹)</th></tr></thead>
-          <tbody id="pTierBody"></tbody>
-        </table>
-        <table class="p-table">
-          <thead><tr><th>Valuation Waterfall Factor</th><th class="num">Impact</th><th class="num">Running</th></tr></thead>
-          <tbody id="pWaterfallBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="p-section">
-      <div class="p-section-title">4. India CPCB Waste Tyre EPR Compliance (Schedule IX, 2022/2024 Rules)</div>
-      <table class="p-table">
-        <tr>
-          <th>Total Lot Mass</th><td id="pEprMass">--</td>
-          <th>Recoverable Elastomer (65%)</th><td id="pEprRubber">--</td>
-          <th>Steel Cord Est. (18%)</th><td id="pEprSteel">--</td>
-        </tr>
-        <tr>
-          <th>Compliance Channel</th><td colspan="3" id="pEprChannel">--</td>
-          <th>Est. CO₂ Saved</th><td id="pEprCo2">--</td>
-        </tr>
-      </table>
-    </div>
-
-    <div class="p-sign-grid">
-      <div><div class="p-sign-line">Inspector Name &amp; Signature</div></div>
-      <div><div class="p-sign-line">Dealer / Buyer Verification</div></div>
-      <div><div class="p-sign-line">Vernier Check (mm) / Final Agreed ₹</div></div>
-    </div>
-
-    <div class="p-foot">
-      <span>Generated by AI Tyre Worth Analyzer (Non-binding field inspection estimate; verify bead &amp; inner liner on dismount).</span>
-      <span id="pFootSource">--</span>
     </div>
   </div>
 
-  <script>
-    const state = {
-      bootstrap: null,
-      marketRows: [],
-      stream: null,
-      videoTrack: null,
-      torchOn: false,
-      scanning: false,
-      scanPass: "tread",
-      prevFrameData: null,
-      steadyFrames: 0,
-      gateInFlight: false,
-      lastGateTs: 0,
-      treadBlob: null,
-      sidewallBlob: null,
-      lastPhotoMetrics: null,
-      lastAiResult: null,
-      lastEvaluation: null,
-      scanLoopId: null
-    };
+  <!-- ===================== PLAIN B&W A4 PRINTABLE SHEET ===================== -->
+  <div id="printSheet"></div>
 
-    const $ = (id) => document.getElementById(id);
-    const fmtINR = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
-    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-    function populateSelect(el, items) {
-      el.innerHTML = "";
-      items.forEach((txt) => {
-        const opt = document.createElement("option");
-        opt.value = txt;
-        opt.textContent = txt;
-        el.appendChild(opt);
-      });
-    }
-
-    function updateMlHeaderPill(ml) {
-      const minN = ml.min_samples || 12;
-      if (ml.active) {
-        $("mlStatusPill").className = "pill ok";
-        $("mlStatusPill").textContent = `5-Fold CV ML Active (${ml.samples} quotes | MAE ₹${ml.mae})`;
-      } else if (ml.samples >= minN && ml.cv_ml_mae != null) {
-        $("mlStatusPill").className = "pill warn";
-        $("mlStatusPill").textContent = `CV Gate: Base Formula Wins (${ml.samples} quotes | MAE ₹${ml.base_mae})`;
-      } else {
-        $("mlStatusPill").className = "pill info";
-        $("mlStatusPill").textContent = `CV ML Learning (${ml.samples}/${minN} dealer quotes)`;
-      }
-    }
-
-    async function loadBootstrap() {
-      try {
-        const res = await fetch("/api/bootstrap");
-        const data = await res.json();
-        state.bootstrap = data;
-
-        const dl = $("sizeDatalist");
-        dl.innerHTML = "";
-        data.sizes.forEach((item) => {
-          const opt = document.createElement("option");
-          opt.value = item.size;
-          opt.label = `${item.category} — ${item.vehicles}`;
-          dl.appendChild(opt);
-        });
-
-        populateSelect($("brandTierInput"), data.brand_tiers);
-        $("brandTierInput").value = data.brand_tiers[1] || data.brand_tiers[0];
-        populateSelect($("wearInput"), data.wear_classes);
-        populateSelect($("defectInput"), data.defect_classes);
-        populateSelect($("internalInput"), data.internal_checks);
-
-        $("catalogPill").textContent = `${data.catalog_count} Catalog Sizes`;
-        updateMlHeaderPill(data.ml_status);
-
-        await runEvaluation();
-      } catch (err) {
-        $("mlStatusPill").className = "pill bad";
-        $("mlStatusPill").textContent = "Server connection error";
-      }
-    }
-
-    async function loadMarket() {
-      try {
-        const res = await fetch("/api/market");
-        const data = await res.json();
-        state.marketRows = data.rows || [];
-        renderMarketTable("");
-      } catch (err) {
-        $("marketTableBody").innerHTML = '<tr><td colspan="5">Could not load market feed.</td></tr>';
-      }
-    }
-
-    function renderMarketTable(filterText) {
-      const q = (filterText || "").toLowerCase().trim();
-      const rows = state.marketRows.filter((r) => {
-        if (!q) return true;
-        return (
-          String(r.size || "").toLowerCase().includes(q) ||
-          String(r.category || "").toLowerCase().includes(q) ||
-          String(r.price_source || "").toLowerCase().includes(q)
-        );
-      });
-      $("marketCountPill").textContent = `${rows.length} rows`;
-      $("marketTableBody").innerHTML = rows.length
-        ? rows.map((r) => `
-            <tr>
-              <td>${esc(r.snapshot_date || "-")}</td>
-              <td><strong>${esc(r.size || "-")}</strong></td>
-              <td>${esc(r.category || "-")}</td>
-              <td class="num">${fmtINR(r.live_7d_median_mrp)}</td>
-              <td>${esc(r.price_source || "-")}</td>
-            </tr>`).join("")
-        : '<tr><td colspan="5">No matching rows found.</td></tr>';
-    }
-
-    // ==================== SVG SCATTER PLOT RENDERER (STEP 7A) ====================
-    function renderScatterSVG(containerEl, seriesList, xLabel, yLabel, unitPrefix, unitSuffix) {
-      const allPts = seriesList.flatMap((s) => s.points);
-      if (!allPts.length) {
-        containerEl.innerHTML = `<div style="padding:26px 10px;text-align:center;color:#94a3b8;font-size:0.82rem;">Log real field scans with Vernier caliper / dealer quotes to populate this validation chart.</div>`;
-        return;
-      }
-
-      const W = 520, H = 220;
-      const padL = 52, padR = 16, padT = 14, padB = 34;
-      const plotW = W - padL - padR;
-      const plotH = H - padT - padB;
-
-      let maxVal = 1;
-      allPts.forEach((p) => {
-        maxVal = Math.max(maxVal, Number(p.x || 0), Number(p.y || 0));
-      });
-      maxVal = maxVal * 1.1;
-
-      const sx = (v) => padL + (Math.max(0, v) / maxVal) * plotW;
-      const sy = (v) => padT + plotH - (Math.max(0, v) / maxVal) * plotH;
-
-      let gridHtml = "";
-      for (let i = 0; i <= 4; i++) {
-        const val = (maxVal / 4) * i;
-        const y = sy(val).toFixed(1);
-        const x = sx(val).toFixed(1);
-        const lbl = unitPrefix ? `${unitPrefix}${Math.round(val)}` : `${val.toFixed(1)}${unitSuffix}`;
-        gridHtml += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
-        gridHtml += `<text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" fill="#94a3b8" font-size="9">${esc(lbl)}</text>`;
-        gridHtml += `<text x="${x}" y="${H - 16}" text-anchor="middle" fill="#94a3b8" font-size="9">${esc(lbl)}</text>`;
-      }
-
-      const diag = `<line x1="${sx(0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(maxVal).toFixed(1)}" y2="${sy(maxVal).toFixed(1)}" stroke="#64748b" stroke-dasharray="4 4" stroke-width="1.2" />`;
-
-      let dotsHtml = "";
-      seriesList.forEach((s) => {
-        s.points.forEach((p) => {
-          const cx = sx(p.x).toFixed(1);
-          const cy = sy(p.y).toFixed(1);
-          dotsHtml += `<circle cx="${cx}" cy="${cy}" r="4.2" fill="${s.color}" fill-opacity="0.88" stroke="#0b1220" stroke-width="1"><title>${esc(p.tip || "")}</title></circle>`;
-        });
-      });
-
-      containerEl.innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
-          ${gridHtml}
-          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#475569" stroke-width="1" />
-          <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#475569" stroke-width="1" />
-          ${diag}
-          ${dotsHtml}
-          <text x="${padL + plotW / 2}" y="${H - 3}" text-anchor="middle" fill="#cbd5e1" font-size="10">${esc(xLabel)}</text>
-          <text x="12" y="${padT + plotH / 2}" text-anchor="middle" fill="#cbd5e1" font-size="10" transform="rotate(-90 12 ${padT + plotH / 2})">${esc(yLabel)}</text>
-        </svg>`;
-    }
-
-    async function loadAnalytics() {
-      try {
-        const res = await fetch("/api/analytics");
-        const d = await res.json();
-        const ml = d.ml_status || {};
-        const dm = d.depth_metrics || {};
-        const fs = d.fleet_summary || {};
-
-        updateMlHeaderPill(ml);
-
-        $("anTotalScans").textContent = d.total_scans || 0;
-        $("anDealerCount").textContent = `Dealer quotes: ${ml.samples || 0}/${ml.min_samples || 12}`;
-        $("anBaseMae").textContent = ml.base_mae != null ? fmtINR(ml.base_mae) : "--";
-        $("anBaseR2").textContent = `RMSE: ${ml.base_rmse != null ? fmtINR(ml.base_rmse) : "--"} | R²: ${ml.base_r2 != null ? ml.base_r2 : "--"}`;
-        $("anMlMae").textContent = ml.cv_ml_mae != null ? fmtINR(ml.cv_ml_mae) : "--";
-        $("anMlImp").textContent = ml.cv_ml_mae != null
-          ? `${ml.improvement_pct >= 0 ? "+" : ""}${ml.improvement_pct}% vs Base (R²: ${ml.cv_ml_r2 ?? "--"})`
-          : `Need ${(ml.min_samples || 12) - (ml.samples || 0)} more quotes`;
-
-        $("anGateBanner").textContent = ml.gate_reason || "Waiting for dealer quotes.";
-        if (ml.active) {
-          $("anGateBadge").className = "pill ok";
-          $("anGateBadge").textContent = "CV Passed (Active)";
-          $("anGateBanner").className = "alert success";
-        } else if ((ml.samples || 0) >= (ml.min_samples || 12)) {
-          $("anGateBadge").className = "pill warn";
-          $("anGateBadge").textContent = "CV Held Back";
-          $("anGateBanner").className = "alert warn";
-        } else {
-          $("anGateBadge").className = "pill info";
-          $("anGateBadge").textContent = `Collecting (${ml.samples || 0}/${ml.min_samples || 12})`;
-          $("anGateBanner").className = "alert info";
-        }
-
-        const qPts = d.quote_points || [];
-        renderScatterSVG(
-          $("quoteScatterBox"),
-          [
-            {
-              color: "#94a3b8",
-              points: qPts.map((p) => ({
-                x: p.actual_quote, y: p.base_quote,
-                tip: `${p.size} Base: ${fmtINR(p.base_quote)} vs Actual: ${fmtINR(p.actual_quote)}`
-              }))
-            },
-            {
-              color: "#22c55e",
-              points: qPts.map((p) => ({
-                x: p.actual_quote, y: p.ml_quote,
-                tip: `${p.size} CV ML: ${fmtINR(p.ml_quote)} vs Actual: ${fmtINR(p.actual_quote)}`
-              }))
-            }
-          ],
-          "Actual Dealer Quote (₹)", "Predicted Quote (₹)", "₹", ""
-        );
-
-        $("anDepthCountPill").textContent = `${dm.samples || 0} pairs`;
-        $("anDepthMae").textContent = dm.mae_mm != null ? `${dm.mae_mm} mm` : "--";
-        $("anDepthRmse").textContent = `RMSE: ${dm.rmse_mm != null ? dm.rmse_mm + " mm" : "--"} | R²: ${dm.r2 ?? "--"}`;
-        $("anCalMae").textContent = dm.calibrated_mae_mm != null ? `${dm.calibrated_mae_mm} mm` : "--";
-        $("anCalN").textContent = `Samples: ${dm.calibrated_samples || 0}`;
-        $("anUncalMae").textContent = dm.uncalibrated_mae_mm != null ? `${dm.uncalibrated_mae_mm} mm` : "--";
-        $("anUncalN").textContent = `Samples: ${dm.uncalibrated_samples || 0}`;
-
-        const dPts = d.depth_points || [];
-        renderScatterSVG(
-          $("depthScatterBox"),
-          [
-            {
-              color: "#38bdf8",
-              points: dPts.filter((p) => p.calibrated).map((p) => ({
-                x: p.vernier_mm, y: p.ai_mm,
-                tip: `${p.size} (Coin Cal) AI: ${p.ai_mm} mm vs Vernier: ${p.vernier_mm} mm`
-              }))
-            },
-            {
-              color: "#f59e0b",
-              points: dPts.filter((p) => !p.calibrated).map((p) => ({
-                x: p.vernier_mm, y: p.ai_mm,
-                tip: `${p.size} AI: ${p.ai_mm} mm vs Vernier: ${p.vernier_mm} mm`
-              }))
-            }
-          ],
-          "Vernier Caliper Depth (mm)", "AI Vision Depth (mm)", "", "mm"
-        );
-
-        $("anEprTotalPill").textContent = `${fs.total_epr_rubber_kg || 0} kg EPR Rubber | ${fs.fraud_flagged_scans || 0} Fraud Alerts`;
-        const segs = d.segment_breakdown || [];
-        $("anSegmentBody").innerHTML = segs.length
-          ? segs.map((s) => `
-              <tr>
-                <td>${esc(s.category)}</td>
-                <td class="num">${s.samples}</td>
-                <td class="num">${fmtINR(s.base_mae)}</td>
-                <td class="num">${fmtINR(s.ml_mae)}</td>
-              </tr>`).join("")
-          : '<tr><td colspan="4">No dealer-verified quotes yet.</td></tr>';
-
-        const faults = fs.top_faults || [];
-        $("anFaultsBody").innerHTML = faults.length
-          ? faults.map((f) => `<tr><td>${esc(f.fault)}</td><td class="num">${f.count}</td></tr>`).join("")
-          : '<tr><td colspan="2">No scans logged yet.</td></tr>';
-
-        const logs = d.recent_logs || [];
-        $("anRecentLogsBody").innerHTML = logs.length
-          ? logs.map((l) => `
-              <tr>
-                <td>${esc(l.created_at || "-")}</td>
-                <td><strong>${esc(l.size)}</strong>${l.calibrated ? " (₹5)" : ""}</td>
-                <td class="num">${l.ai_avg_mm}</td>
-                <td class="num">${l.vernier_mm != null ? l.vernier_mm : "-"}</td>
-                <td class="num">${l.final_quote != null ? fmtINR(l.final_quote) : "-"}</td>
-                <td class="num">${l.actual_quote != null ? fmtINR(l.actual_quote) : "-"}</td>
-              </tr>`).join("")
-          : '<tr><td colspan="6">No feedback scans saved yet.</td></tr>';
-      } catch (err) {
-        $("anGateBanner").className = "alert danger";
-        $("anGateBanner").textContent = "Could not load validation analytics.";
-      }
-    }
-
-    // ==================== TAB & MODE SWITCHING ====================
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        const target = btn.dataset.tab;
-        $("tab-inspect").classList.toggle("hidden", target !== "inspect");
-        $("tab-market").classList.toggle("hidden", target !== "market");
-        $("tab-analytics").classList.toggle("hidden", target !== "analytics");
-        if (target === "market") loadMarket();
-        if (target === "analytics") loadAnalytics();
-        if (target !== "inspect" && state.scanning) stopCamera();
-      });
-    });
-
-    $("modeLiveBtn").addEventListener("click", () => {
-      $("modeLiveBtn").classList.add("active");
-      $("modeUploadBtn").classList.remove("active");
-      $("livePane").classList.remove("hidden");
-      $("uploadPane").classList.add("hidden");
-    });
-
-    $("modeUploadBtn").addEventListener("click", () => {
-      stopCamera();
-      $("modeUploadBtn").classList.add("active");
-      $("modeLiveBtn").classList.remove("active");
-      $("uploadPane").classList.remove("hidden");
-      $("livePane").classList.add("hidden");
-    });
-
-    $("marketSearch").addEventListener("input", (e) => renderMarketTable(e.target.value));
-
-    $("btnRefresh").addEventListener("click", async () => {
-      $("btnRefresh").disabled = true;
-      $("btnRefresh").textContent = "Syncing...";
-      try {
-        await fetch("/api/refresh", { method: "POST" });
-        await loadBootstrap();
-        if (!$("tab-market").classList.contains("hidden")) await loadMarket();
-        if (!$("tab-analytics").classList.contains("hidden")) await loadAnalytics();
-      } finally {
-        $("btnRefresh").disabled = false;
-        $("btnRefresh").textContent = "Refresh";
-      }
-    });
-
-    // ==================== LIVE AI-GATED CAMERA ENGINE ====================
-    async function startCamera() {
-      try {
-        state.treadBlob = null;
-        state.sidewallBlob = null;
-        state.scanPass = "tread";
-        state.steadyFrames = 0;
-        state.prevFrameData = null;
-        $("treadPreview").style.display = "none";
-        $("sidewallPreview").style.display = "none";
-        $("treadStatusText").textContent = "Tread Frame: Scanning...";
-        $("sidewallStatusText").textContent = "Sidewall Frame: Waiting for Pass 1";
-
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
-        });
-        state.stream = stream;
-        const video = $("videoEl");
-        video.srcObject = stream;
-        await video.play();
-
-        const [track] = stream.getVideoTracks();
-        state.videoTrack = track;
-        const caps = track.getCapabilities ? track.getCapabilities() : {};
-        if (caps.torch) {
-          $("btnTorch").classList.remove("hidden");
-          await setTorch(true);
-        }
-
-        state.scanning = true;
-        $("btnStartScan").classList.add("hidden");
-        $("btnManualSnap").classList.remove("hidden");
-        $("btnStopScan").classList.remove("hidden");
-        $("btnSkipSidewall").classList.add("hidden");
-        $("passBadge").textContent = "Pass 1/2: Tread Grooves";
-        $("scanStateBadge").textContent = "Scanning Live";
-        $("hudMessage").textContent = "Aim at tread grooves — hold steady until box locks green";
-
-        runLocalFrameLoop();
-      } catch (err) {
-        $("hudMessage").textContent = "Camera blocked or unavailable. Switch to Upload Photos or allow camera permission.";
-      }
-    }
-
-    async function setTorch(on) {
-      if (!state.videoTrack) return;
-      try {
-        await state.videoTrack.applyConstraints({ advanced: [{ torch: on }] });
-        state.torchOn = on;
-        $("btnTorch").textContent = on ? "Torch: On" : "Torch: Off";
-      } catch (_) {}
-    }
-
-    function stopCamera() {
-      state.scanning = false;
-      if (state.scanLoopId) {
-        clearTimeout(state.scanLoopId);
-        state.scanLoopId = null;
-      }
-      if (state.stream) {
-        state.stream.getTracks().forEach((t) => t.stop());
-        state.stream = null;
-        state.videoTrack = null;
-      }
-      state.torchOn = false;
-      $("btnStartScan").classList.remove("hidden");
-      $("btnTorch").classList.add("hidden");
-      $("btnManualSnap").classList.add("hidden");
-      $("btnSkipSidewall").classList.add("hidden");
-      $("btnStopScan").classList.add("hidden");
-      $("reticleEl").className = "reticle";
-    }
-
-    function computeLocalQuality(video) {
-      const canvas = $("workCanvas");
-      const w = 160, h = 120;
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0, w, h);
-      const img = ctx.getImageData(0, 0, w, h).data;
-
-      const gray = new Float32Array(w * h);
-      let lumSum = 0;
-      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
-        const g = 0.299 * img[p] + 0.587 * img[p + 1] + 0.114 * img[p + 2];
-        gray[i] = g;
-        lumSum += g;
-      }
-      const brightness = lumSum / gray.length;
-
-      let lapSum = 0, lapSq = 0, cnt = 0;
-      for (let y = 12; y < h - 12; y++) {
-        for (let x = 16; x < w - 16; x++) {
-          const idx = y * w + x;
-          const lap = (4 * gray[idx]) - gray[idx - 1] - gray[idx + 1] - gray[idx - w] - gray[idx + w];
-          lapSum += lap;
-          lapSq += lap * lap;
-          cnt++;
-        }
-      }
-      const meanLap = lapSum / cnt;
-      const sharpness = (lapSq / cnt) - (meanLap * meanLap);
-
-      let motion = 99;
-      if (state.prevFrameData && state.prevFrameData.length === gray.length) {
-        let diffSum = 0;
-        for (let i = 0; i < gray.length; i += 4) {
-          diffSum += Math.abs(gray[i] - state.prevFrameData[i]);
-        }
-        motion = diffSum / (gray.length / 4);
-      }
-      state.prevFrameData = gray;
-
-      return { sharpness, brightness, motion };
-    }
-
-    function captureFullFrameBlob() {
-      return new Promise((resolve) => {
-        const video = $("videoEl");
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, 1200 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
-        canvas.width = Math.round((video.videoWidth || 640) * scale);
-        canvas.height = Math.round((video.videoHeight || 480) * scale);
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.88);
-      });
-    }
-
-    async function runLocalFrameLoop() {
-      if (!state.scanning) return;
-      const video = $("videoEl");
-      if (video.readyState >= 2) {
-        const q = computeLocalQuality(video);
-        $("fpsBadge").textContent = `Focus: ${Math.round(q.sharpness)} | Light: ${Math.round(q.brightness)}`;
-
-        const isSharp = q.sharpness >= 38;
-        const isLit = q.brightness >= 34 && q.brightness <= 238;
-        const isSteady = q.motion <= 8.5;
-
-        if (!isLit) {
-          state.steadyFrames = 0;
-          $("reticleEl").className = "reticle";
-          if (!state.gateInFlight) {
-            $("hudMessage").textContent = q.brightness < 34 ? "Too dark — tap Torch or move into light" : "Too bright/glare — tilt phone slightly";
-          }
-        } else if (!isSharp) {
-          state.steadyFrames = 0;
-          $("reticleEl").className = "reticle";
-          if (!state.gateInFlight) {
-            $("hudMessage").textContent = "Focusing... pull phone back 5–10 cm";
-          }
-        } else if (!isSteady) {
-          state.steadyFrames = Math.max(0, state.steadyFrames - 1);
-          $("reticleEl").className = "reticle amber";
-          if (!state.gateInFlight) $("hudMessage").textContent = "Hold steady...";
-        } else {
-          state.steadyFrames++;
-          $("reticleEl").className = "reticle amber";
-          const now = Date.now();
-          if (state.steadyFrames >= 5 && !state.gateInFlight && (now - state.lastGateTs) >= 1700) {
-            triggerServerGate();
-          }
-        }
-      }
-      state.scanLoopId = setTimeout(runLocalFrameLoop, 70);
-    }
-
-    async function triggerServerGate() {
-      state.gateInFlight = true;
-      state.lastGateTs = Date.now();
-      $("hudMessage").textContent = state.scanPass === "tread"
-        ? "AI checking tread groove visibility..."
-        : "AI reading sidewall size & DOT...";
-
-      try {
-        const blob = await captureFullFrameBlob();
-        if (!blob) return;
-
-        const fd = new FormData();
-        fd.append("file", blob, `${state.scanPass}.jpg`);
-        fd.append("scan_pass", state.scanPass);
-        fd.append("detect_coin", $("coinToggle").checked ? "true" : "false");
-
-        const res = await fetch("/api/gate", { method: "POST", body: fd });
-        const data = await res.json();
-
-        if (!state.scanning) return;
-
-        if (data.ok) {
-          lockCurrentPass(blob, data.detected_size_preview || "");
-        } else {
-          state.steadyFrames = 0;
-          $("reticleEl").className = "reticle";
-          $("hudMessage").textContent = data.feedback || "Adjust angle slightly and hold steady";
-        }
-      } catch (err) {
-        $("hudMessage").textContent = "Network check delayed — hold steady";
-      } finally {
-        state.gateInFlight = false;
-      }
-    }
-
-    function showPreview(imgEl, blob) {
-      const url = URL.createObjectURL(blob);
-      imgEl.src = url;
-      imgEl.style.display = "block";
-    }
-
-    async function lockCurrentPass(blob, sizePreview) {
-      if (navigator.vibrate) navigator.vibrate(120);
-      $("reticleEl").className = "reticle green";
-
-      if (state.scanPass === "tread") {
-        state.treadBlob = blob;
-        showPreview($("treadPreview"), blob);
-        $("treadStatusText").textContent = "Tread Frame: AI Locked OK";
-        state.scanPass = "sidewall";
-        state.steadyFrames = 0;
-        $("passBadge").textContent = "Pass 2/2: Sidewall Size & DOT";
-        $("btnSkipSidewall").classList.remove("hidden");
-        $("hudMessage").textContent = "Tread OK! Now pan to SIDEWALL size & DOT (or tap Skip Sidewall)";
-      } else {
-        state.sidewallBlob = blob;
-        showPreview($("sidewallPreview"), blob);
-        $("sidewallStatusText").textContent = sizePreview
-          ? `Sidewall OK (${sizePreview})`
-          : "Sidewall Frame: AI Locked OK";
-        $("hudMessage").textContent = "Both passes locked! Running full AI valuation...";
-        stopCamera();
-        await runFullPhotoInspection(state.treadBlob, state.sidewallBlob);
-      }
-    }
-
-    $("btnStartScan").addEventListener("click", startCamera);
-    $("btnStopScan").addEventListener("click", () => {
-      stopCamera();
-      $("hudMessage").textContent = "Scanner paused.";
-    });
-    $("btnTorch").addEventListener("click", () => setTorch(!state.torchOn));
-    $("btnManualSnap").addEventListener("click", async () => {
-      const blob = await captureFullFrameBlob();
-      if (blob) await lockCurrentPass(blob, "");
-    });
-    $("btnSkipSidewall").addEventListener("click", async () => {
-      stopCamera();
-      if (state.treadBlob) {
-        $("sidewallStatusText").textContent = "Sidewall: Skipped";
-        await runFullPhotoInspection(state.treadBlob, null);
-      }
-    });
-
-    // ==================== UPLOAD PHOTOS HANDLERS ====================
-    $("uploadTread").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (file) {
-        state.treadBlob = file;
-        showPreview($("treadPreview"), file);
-        $("treadStatusText").textContent = `Tread: ${file.name}`;
-      }
-    });
-
-    $("uploadSidewall").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (file) {
-        state.sidewallBlob = file;
-        showPreview($("sidewallPreview"), file);
-        $("sidewallStatusText").textContent = `Sidewall: ${file.name}`;
-      }
-    });
-
-    $("btnAnalyzeUpload").addEventListener("click", async () => {
-      const treadFile = $("uploadTread").files[0] || state.treadBlob;
-      const swFile = $("uploadSidewall").files[0] || null;
-      if (!treadFile) {
-        alert("Please select at least Photo 1 (Tread Grooves).");
-        return;
-      }
-      await runFullPhotoInspection(treadFile, swFile);
-    });
-
-    // ==================== FULL GEMINI + OPENCV INSPECTION ====================
-    async function runFullPhotoInspection(treadBlob, sidewallBlob) {
-      $("scanStateBadge").textContent = "Analyzing...";
-      $("aiInspectionBox").classList.remove("hidden");
-      $("aiInspectionBox").className = "alert info";
-      $("aiInspectionBox").textContent = "Running OpenCV scale/glare checks & Gemini Vision analysis...";
-
-      try {
-        const fd = new FormData();
-        fd.append("tread_file", treadBlob, "tread.jpg");
-        if (sidewallBlob) fd.append("sidewall_file", sidewallBlob, "sidewall.jpg");
-        fd.append("coin_present", $("coinToggle").checked ? "true" : "false");
-
-        const res = await fetch("/api/inspect", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Inspection failed");
-
-        const ai = data.ai;
-        const pm = data.photo_metrics;
-        state.lastAiResult = ai;
-        state.lastPhotoMetrics = pm;
-
-        if (ai.size) $("sizeInput").value = ai.size;
-        if (ai.brand_tier) $("brandTierInput").value = ai.brand_tier;
-        const brandCombo = [ai.brand_name, ai.brand_model].filter((x) => x && x !== "Unknown").join(" ");
-        if (brandCombo) {
-          $("brandModelInput").value = brandCombo;
-          $("fbBrand").value = ai.brand_name !== "Unknown" ? ai.brand_name : "";
-        }
-        if (typeof ai.inner_mm === "number") $("innerMm").value = ai.inner_mm.toFixed(1);
-        if (typeof ai.center_mm === "number") $("centerMm").value = ai.center_mm.toFixed(1);
-        if (typeof ai.outer_mm === "number") $("outerMm").value = ai.outer_mm.toFixed(1);
-        if (ai.dot_week) $("dotWeek").value = ai.dot_week;
-        if (ai.dot_year) $("dotYear").value = ai.dot_year;
-        if (ai.wear_class) $("wearInput").value = ai.wear_class;
-        if (ai.defect_class) $("defectInput").value = ai.defect_class;
-
-        const coinTxt = pm.scale_calibrated ? ` | ₹5 Coin Calibrated (${pm.px_per_mm} px/mm)` : "";
-        $("aiInspectionBox").className = "alert success";
-        $("aiInspectionBox").innerHTML =
-          `<strong>AI Inspection Complete (${esc(ai.confidence || "Medium")} via ${esc(ai.model_used || "Gemini")})</strong><br>` +
-          `Sharpness: ${pm.sharpness} | Groove Edges: ${pm.groove_edge_density}%${esc(coinTxt)}<br>` +
-          `${esc(ai.inspection_notes || "")}`;
-        $("scanStateBadge").textContent = "Scan Complete";
-
-        await runEvaluation();
-      } catch (err) {
-        $("aiInspectionBox").className = "alert danger";
-        $("aiInspectionBox").textContent = `AI Inspection Error: ${err.message}`;
-        $("scanStateBadge").textContent = "Error";
-      }
-    }
-
-    // ==================== EVALUATION & RENDERING ====================
-    async function runEvaluation() {
-      const sizeVal = $("sizeInput").value.trim();
-      if (!sizeVal) return;
-
-      $("btnEvaluate").disabled = true;
-      $("btnEvaluate").textContent = "Evaluating...";
-
-      try {
-        const ai = state.lastAiResult || {};
-        const pm = state.lastPhotoMetrics || null;
-        const payload = {
-          size: sizeVal,
-          brand_tier: $("brandTierInput").value,
-          brand_model: $("brandModelInput").value.trim(),
-          quantity: parseInt($("quantityInput").value, 10) || 1,
-          inner_mm: parseFloat($("innerMm").value) || 0,
-          center_mm: parseFloat($("centerMm").value) || 0,
-          outer_mm: parseFloat($("outerMm").value) || 0,
-          dot_week: parseInt($("dotWeek").value, 10) || 26,
-          dot_year: parseInt($("dotYear").value, 10) || 2024,
-          wear_class: $("wearInput").value,
-          defect_class: $("defectInput").value,
-          internal_check: $("internalInput").value,
-          hint_category: ai.vehicle_segment_hint || null,
-          tread_type: ai.tread_type || "H/T",
-          scale_calibrated: Boolean(pm && pm.scale_calibrated),
-          ai_confidence: ai.confidence || "Medium",
-          fraud_flags: ai.fraud_flags || [],
-          photo_metrics: pm
-        };
-
-        const res = await fetch("/api/evaluate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Evaluation error");
-
-        state.lastEvaluation = data;
-        renderResults(data);
-      } catch (err) {
-        alert("Valuation error: " + err.message);
-      } finally {
-        $("btnEvaluate").disabled = false;
-        $("btnEvaluate").textContent = "Calculate Universal Trade-In Worth";
-      }
-    }
-
-    function renderResults(r) {
-      $("resultsContainer").classList.remove("hidden");
-      $("segmentBadge").textContent = `${r.size} (${r.category})`;
-      $("routeBadge").textContent = r.recommended_route;
-
-      const qty = r.quantity || 1;
-      if (qty > 1) {
-        $("mainQuoteLabel").textContent = `Total Worth (${qty} Tyres)`;
-        $("kpiQuote").textContent = fmtINR(r.final_total_quote);
-        $("kpiRange").textContent = `Band: ${fmtINR(r.negotiation_range_total[0])} – ${fmtINR(r.negotiation_range_total[1])} (${fmtINR(r.final_predicted_quote)}/ea)`;
-      } else {
-        $("mainQuoteLabel").textContent = "Fair Trade-In Worth";
-        $("kpiQuote").textContent = fmtINR(r.final_predicted_quote);
-        $("kpiRange").textContent = `Band: ${fmtINR(r.negotiation_range_single[0])} – ${fmtINR(r.negotiation_range_single[1])}`;
-      }
-
-      $("kpiMrp").textContent = fmtINR(r.live_mrp);
-      $("kpiSource").textContent = `${r.price_source}${r.snapshot_date ? " (" + r.snapshot_date + ")" : ""}`;
-      $("kpiLife").textContent = `${r.rem_life_pct}%`;
-      $("kpiAge").textContent = `Age: ${r.age_years} yrs | Min: ${r.min_mm} mm`;
-
-      if (r.auto_discovered) {
-        $("autoDiscoverNotice").classList.remove("hidden");
-        $("autoDiscoverNotice").textContent =
-          `Auto-Discovered New Size: "${r.size}" (${r.category}, ~${r.weight_kg} kg). Priced live and registered into Supabase for nightly web verification.`;
-      } else {
-        $("autoDiscoverNotice").classList.add("hidden");
-      }
-
-      if (r.fraud_flags && r.fraud_flags.length > 0) {
-        $("fraudAlertBox").classList.remove("hidden");
-        $("fraudAlertBox").innerHTML =
-          `<strong>Anti-Fraud &amp; Tampering Alerts:</strong><ul class="diag-list">` +
-          r.fraud_flags.map((f) => `<li>${esc(f)}</li>`).join("") +
-          `</ul>`;
-      } else {
-        $("fraudAlertBox").classList.add("hidden");
-      }
-
-      const mlSign = r.ml_residual >= 0 ? "+" : "";
-      $("tierTableBody").innerHTML = `
-        <tr><td>Tier 1: Direct Resale</td><td class="num">${fmtINR(r.tier1_resale)}</td></tr>
-        <tr><td>Tier 2: Retread Casing</td><td class="num">${fmtINR(r.tier2_retread)}</td></tr>
-        <tr><td>Tier 3: Scrap / Pyrolysis Floor</td><td class="num">${fmtINR(r.tier3_scrap)}</td></tr>
-        <tr><td>Base Formula Quote</td><td class="num">${fmtINR(r.base_formula_quote)}</td></tr>
-        <tr><td>5-Fold CV ML Residual</td><td class="num">${mlSign}${fmtINR(r.ml_residual)}</td></tr>
-      `;
-
-      $("waterfallBody").innerHTML = (r.waterfall || []).map((w, idx) => {
-        const cls = idx === 0 ? "" : (w.delta < 0 ? "neg" : (w.delta > 0 ? "pos" : ""));
-        const sign = idx === 0 ? "" : (w.delta > 0 ? "+" : "");
-        return `<tr>
-          <td>${esc(w.label)}</td>
-          <td class="num ${cls}">${sign}${fmtINR(w.delta)}</td>
-          <td class="num">${fmtINR(w.running)}</td>
-        </tr>`;
-      }).join("");
-
-      const d = r.diagnostics;
-      $("safetyBadge").textContent = d.safety_status;
-      if (d.safety_status === "Good") $("safetyBadge").className = "pill ok";
-      else if (d.safety_status === "Monitor") $("safetyBadge").className = "pill info";
-      else if (d.safety_status.startsWith("Caution")) $("safetyBadge").className = "pill warn";
-      else $("safetyBadge").className = "pill bad";
-
-      $("kpiSafeKm").textContent = d.estimated_safe_km > 0 ? `~${d.estimated_safe_km.toLocaleString("en-IN")} km` : "0 km (Replace)";
-      $("kpiLegalFloor").textContent = `OEM: ${r.oem_mm} mm | Legal limit: ${r.legal_mm} mm`;
-      $("kpiCategory").textContent = r.category;
-      $("kpiVehicles").textContent = r.vehicle_examples || "-";
-      $("diagList").innerHTML = (d.all_diagnoses || []).map((x) => `<li>${esc(x)}</li>`).join("");
-
-      const e = r.epr;
-      $("eprMass").textContent = `${e.total_mass_kg} kg`;
-      $("eprSteel").textContent = `Steel cord: ~${e.steel_cord_kg} kg`;
-      $("eprRubber").textContent = `${e.recoverable_rubber_kg} kg`;
-      $("eprScrap").textContent = `Scrap: ₹${e.scrap_floor_per_kg}/kg`;
-      $("eprCo2").textContent = `${e.co2_saved_kg} kg`;
-      $("eprChannelBox").innerHTML =
-        `<strong>CPCB Compliance Channel:</strong> ${esc(e.epr_channel)}<br>` +
-        `<span style="font-size:0.78rem">Informal dumping penalty avoided under Schedule IX: <strong>${fmtINR(e.illegal_disposal_penalty_inr)}</strong></span>`;
-    }
-
-    // ==================== PLAIN B&W A4 PRINT SHEET BUILDER (STEP 7B) ====================
-    function populateAndPrintA4() {
-      const r = state.lastEvaluation;
-      if (!r) return;
-
-      const now = new Date();
-      const idStr = "ATW-" + now.getFullYear().toString().slice(-2) +
-        String(now.getMonth() + 1).padStart(2, "0") +
-        String(now.getDate()).padStart(2, "0") + "-" +
-        String(now.getHours()).padStart(2, "0") +
-        String(now.getMinutes()).padStart(2, "0");
-
-      $("pReportId").textContent = idStr;
-      $("pDate").textContent = now.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-      $("pFeed").textContent = `${r.price_source}${r.snapshot_date ? " (" + r.snapshot_date + ")" : ""}`;
-
-      const qty = r.quantity || 1;
-      $("pQuoteTitle").textContent = qty > 1
-        ? `RECOMMENDED FAIR TRADE-IN VALUATION (${qty} TYRES)`
-        : "RECOMMENDED FAIR TRADE-IN VALUATION (SINGLE TYRE)";
-      $("pQuoteVal").textContent = qty > 1
-        ? `${fmtINR(r.final_total_quote)} (${fmtINR(r.final_predicted_quote)}/tyre)`
-        : fmtINR(r.final_predicted_quote);
-      $("pQuoteBand").textContent = qty > 1
-        ? `Fair Negotiation Range: ${fmtINR(r.negotiation_range_total[0])} – ${fmtINR(r.negotiation_range_total[1])}`
-        : `Fair Negotiation Range: ${fmtINR(r.negotiation_range_single[0])} – ${fmtINR(r.negotiation_range_single[1])}`;
-      $("pRoute").textContent = r.recommended_route;
-      $("pSafetyLine").textContent = `Safety Rating: ${r.diagnostics.safety_status}`;
-
-      const brandTxt = $("brandModelInput").value.trim() || $("brandTierInput").value.split("(")[0].trim();
-      $("pSize").textContent = r.size;
-      $("pCategory").textContent = r.category;
-      $("pBrand").textContent = brandTxt;
-      $("pQty").textContent = `${qty} pc (${r.set_multiplier}x)`;
-      $("pDotAge").textContent = `W${$("dotWeek").value}/${$("dotYear").value} (${r.age_years} yrs)`;
-      $("pMrp").textContent = fmtINR(r.live_mrp);
-      $("pOemLegal").textContent = `${r.oem_mm} mm / ${r.legal_mm} mm`;
-      $("pWeight").textContent = `${r.weight_kg} kg`;
-
-      const pm = state.lastPhotoMetrics;
-      $("pDepths").textContent = `${$("innerMm").value} / ${$("centerMm").value} / ${$("outerMm").value} mm`;
-      $("pLife").textContent = `${r.rem_life_pct}% (Min ${r.min_mm} mm)`;
-      $("pSafeKm").textContent = r.diagnostics.estimated_safe_km > 0
-        ? `~${r.diagnostics.estimated_safe_km.toLocaleString("en-IN")} km`
-        : "0 km (Replace)";
-      $("pScale").textContent = (pm && pm.scale_calibrated) ? `₹5 Coin (${pm.px_per_mm} px/mm)` : "Visual / Manual";
-
-      $("pWear").textContent = $("wearInput").value;
-      $("pDefect").textContent = $("defectInput").value;
-      $("pInternal").textContent = $("internalInput").value;
-      $("pFraud").textContent = (r.fraud_flags && r.fraud_flags.length) ? r.fraud_flags.join("; ") : "None Detected";
-      $("pDiagList").innerHTML = (r.diagnostics.all_diagnoses || []).map((x) => `<li>${esc(x)}</li>`).join("");
-
-      const mlSign = r.ml_residual >= 0 ? "+" : "";
-      $("pTierBody").innerHTML = `
-        <tr><td>Tier 1: Direct Resale</td><td class="num">${fmtINR(r.tier1_resale)}</td></tr>
-        <tr><td>Tier 2: Retread Casing</td><td class="num">${fmtINR(r.tier2_retread)}</td></tr>
-        <tr><td>Tier 3: Scrap / Pyrolysis</td><td class="num">${fmtINR(r.tier3_scrap)}</td></tr>
-        <tr><td>Base Formula Quote</td><td class="num">${fmtINR(r.base_formula_quote)}</td></tr>
-        <tr><td>5-Fold CV ML Residual</td><td class="num">${mlSign}${fmtINR(r.ml_residual)}</td></tr>
-        <tr><td><strong>Final Single-Tyre Quote</strong></td><td class="num"><strong>${fmtINR(r.final_predicted_quote)}</strong></td></tr>
-      `;
-
-      $("pWaterfallBody").innerHTML = (r.waterfall || []).map((w, idx) => {
-        const sign = idx === 0 ? "" : (w.delta > 0 ? "+" : "");
-        return `<tr>
-          <td>${esc(w.label)}</td>
-          <td class="num">${sign}${fmtINR(w.delta)}</td>
-          <td class="num">${fmtINR(w.running)}</td>
-        </tr>`;
-      }).join("");
-
-      const e = r.epr;
-      $("pEprMass").textContent = `${e.total_mass_kg} kg`;
-      $("pEprRubber").textContent = `${e.recoverable_rubber_kg} kg`;
-      $("pEprSteel").textContent = `${e.steel_cord_kg} kg`;
-      $("pEprChannel").textContent = `${e.epr_channel} (Illegal dumping penalty avoided: ${fmtINR(e.illegal_disposal_penalty_inr)})`;
-      $("pEprCo2").textContent = `${e.co2_saved_kg} kg CO₂`;
-      $("pFootSource").textContent = `Scrap Floor: ₹${r.scrap_rate_inr_kg}/kg | Segment: ${r.category}`;
-
-      window.print();
-    }
-
-    $("btnEvaluate").addEventListener("click", runEvaluation);
-    $("btnPrintA4").addEventListener("click", populateAndPrintA4);
-
-    // ==================== SAVE FEEDBACK TO SUPABASE ====================
-    $("btnSaveFeedback").addEventListener("click", async () => {
-      const r = state.lastEvaluation;
-      if (!r) return;
-
-      $("btnSaveFeedback").disabled = true;
-      $("fbStatusMsg").textContent = "Saving to Supabase cloud...";
-
-      try {
-        const body = {
-          size: r.size,
-          category: r.category,
-          brand: $("fbBrand").value.trim() || $("brandTierInput").value.split(" ")[0],
-          brand_model: $("brandModelInput").value.trim(),
-          quantity_set: r.quantity || 1,
-          inner_mm: parseFloat($("innerMm").value) || 0,
-          center_mm: parseFloat($("centerMm").value) || 0,
-          outer_mm: parseFloat($("outerMm").value) || 0,
-          dot_week: parseInt($("dotWeek").value, 10) || 26,
-          dot_year: parseInt($("dotYear").value, 10) || 2024,
-          wear_class: $("wearInput").value,
-          defect_class: $("defectInput").value,
-          internal_check: $("internalInput").value,
-          base_formula_quote: r.base_formula_quote,
-          ml_residual: r.ml_residual,
-          final_predicted_quote: r.final_predicted_quote,
-          actual_dealer_quote: parseFloat($("fbDealer").value) || null,
-          vernier_actual_mm: parseFloat($("fbVernier").value) || null,
-          diagnosed_fault: r.diagnostics ? r.diagnostics.primary_diagnosis : "",
-          cpr_epr_kg: r.epr ? r.epr.recoverable_rubber_kg : null,
-          fraud_flags: (r.fraud_flags || []).join(" | "),
-          scale_calibrated: Boolean(state.lastPhotoMetrics && state.lastPhotoMetrics.scale_calibrated)
-        };
-
-        const res = await fetch("/api/feedback", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Save failed");
-
-        $("fbStatusMsg").style.color = "#86efac";
-        $("fbStatusMsg").textContent = "Saved to Supabase trade_in_feedback! Switch to Accuracy & ML tab to view live metrics.";
-      } catch (err) {
-        $("fbStatusMsg").style.color = "#fca5a5";
-        $("fbStatusMsg").textContent = "Error: " + err.message;
-      } finally {
-        $("btnSaveFeedback").disabled = false;
-      }
-    });
-
-    loadBootstrap();
-  </script>
+  <script src="/static/dealer_app.js?v=3.0"></script>
 </body>
 </html>
