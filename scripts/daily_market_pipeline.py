@@ -342,3 +342,101 @@ def sync_to_supabase(batch_live_rows: list[dict], batch_items: list[dict]):
             "legal_mm": float(item["legal_mm"]),
             "weight_kg": float(item["weight_kg"]),
             "retread_eligible": bool(item.get("retread_eligible", False)),
+            "needs_web_verify": False,
+            "is_auto_discovered": bool(item.get("is_auto_discovered", False)),
+            "last_verified_at": now_iso,
+        }
+        for item in batch_items
+    ]
+    cat_endpoint = f"{supabase_url}/rest/v1/tyre_catalog?on_conflict=size"
+    try:
+        resp2 = requests.post(
+            cat_endpoint,
+            headers=_supabase_headers(supabase_key, prefer="resolution=merge-duplicates"),
+            json=catalog_updates,
+            timeout=20,
+        )
+        if resp2.status_code in (200, 201):
+            print(f"[OK] Marked {len(catalog_updates)} catalog sizes verified in tyre_catalog.")
+        else:
+            print(f"[WARN] tyre_catalog update HTTP {resp2.status_code}: {resp2.text[:200]}")
+    except Exception as e:
+        print(f"[WARN] tyre_catalog update failed: {e}")
+
+
+def run():
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
+
+    # Step 1: Pull next priority batch (35 sizes) dynamically from Supabase tyre_catalog
+    batch_items = fetch_catalog_batch_from_supabase(BATCH_SIZE)
+
+    # Step 2: Headless Chromium scrape across Indian stores
+    scraped_bundle = scrape_batch_with_browser(batch_items)
+    print(f"[DIAG] Batch sizes with live web listings: {len(scraped_bundle)}/{len(batch_items)}")
+
+    # Step 3: Strict JSON Gemini price verification
+    ai_results = verify_prices_with_gemini(scraped_bundle, batch_items)
+
+    rows = []
+    for item in batch_items:
+        size = item["size"]
+        cat = item["category"]
+        base_mrp = float(item["base_mrp"])
+
+        entry = ai_results.get(size, {})
+        ai_val = entry.get("price") if isinstance(entry, dict) else None
+        ai_src = entry.get("source", "AI_Model_Estimate") if isinstance(entry, dict) else "AI_Model_Estimate"
+
+        low_mult, high_mult = guardrail_bounds(cat)
+        if isinstance(ai_val, (int, float)) and (base_mrp * low_mult <= ai_val <= base_mrp * high_mult):
+            today_mrp = round(float(ai_val), 0)
+            source = ai_src if ai_src in ("AI_Verified_Web", "AI_Model_Estimate") else "AI_Model_Estimate"
+        else:
+            today_mrp = base_mrp
+            source = "Catalog_Baseline"
+
+        rows.append({
+            "date": today,
+            "size": size,
+            "category": cat,
+            "daily_mrp": today_mrp,
+            "price_source": source,
+            "oem_mm": float(item["oem_mm"]),
+            "legal_mm": float(item["legal_mm"]),
+            "weight_kg": float(item["weight_kg"]),
+            "retread": "Yes" if item.get("retread_eligible") else "No",
+            "rss4_inr_kg": rss4_rate,
+            "scrap_rate_inr_kg": scrap_rate,
+        })
+
+    new_df = pd.DataFrame(rows)
+    if HISTORY_FILE.exists():
+        hist_df = pd.concat([pd.read_csv(HISTORY_FILE), new_df], ignore_index=True)
+        hist_df = hist_df.drop_duplicates(subset=["date", "size"], keep="last")
+    else:
+        hist_df = new_df
+
+    hist_df.to_csv(HISTORY_FILE, index=False)
+
+    # 7-day rolling median MRP per tyre size across full history
+    live_rows = []
+    batch_sizes = {item["size"] for item in batch_items}
+    batch_live_rows = []
+    for size_key, grp in hist_df.sort_values("date").groupby("size", sort=False):
+        recent = grp.tail(7)
+        latest = recent.iloc[-1].to_dict()
+        latest["live_7d_median_mrp"] = round(float(recent["daily_mrp"].median()), 0)
+        live_rows.append(latest)
+        if size_key in batch_sizes:
+            batch_live_rows.append(latest)
+
+    pd.DataFrame(live_rows).to_csv(LIVE_OUTPUT_FILE, index=False)
+    print(f"[OK] Updated {LIVE_OUTPUT_FILE} ({len(live_rows)} total tracked sizes) | Scrap: ₹{scrap_rate}/kg")
+
+    # Step 4: Push today's batch to Supabase & advance rolling queue
+    sync_to_supabase(batch_live_rows, batch_items)
+
+
+if __name__ == "__main__":
+    run()
