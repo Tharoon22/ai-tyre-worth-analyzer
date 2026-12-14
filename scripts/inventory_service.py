@@ -618,8 +618,8 @@ def finalize_dealer_bill(
                 size_counts[sz] = size_counts.get(sz, 0) + 1
 
     bill_insert = {
-        "shop_name": _up(bill_req.get("shop_name")),
-        "customer_name": _up(bill_req.get("customer_name")),
+        "shop_name": str(bill_req.get("shop_name") or "").strip(),
+        "customer_name": str(bill_req.get("customer_name") or "").strip(),
         "customer_phone": _up(bill_req.get("customer_phone")),
         "vehicle_reg": _up(bill_req.get("vehicle_reg")),
         "vehicle_layout": _up(bill_req.get("vehicle_layout") or "4-WHEELER"),
