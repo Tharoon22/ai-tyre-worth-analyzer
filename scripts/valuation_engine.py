@@ -1,6 +1,8 @@
 import io
 import json
+import math
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,36 +17,55 @@ from sklearn.linear_model import Ridge
 
 LIVE_CSV_FALLBACK = Path("data/live_market_data.csv")
 
-# Static physical specs per size (oem_mm, legal_mm, weight_kg, retread_eligible)
+# Fallback specs (Supabase tyre_catalog dynamically holds all 195+ sizes)
 TYRE_SPECS = {
-    "90/90-12 (Scooter)":                 ("Two-Wheeler",   1450,  5.5, 1.0,  2.8, False),
-    "90/100-10 (Scooter)":                ("Two-Wheeler",   1350,  5.5, 1.0,  2.6, False),
-    "80/100-18 (Commuter Bike)":          ("Two-Wheeler",   1900,  6.0, 1.0,  3.4, False),
-    "100/90-17 (Street Bike 125-160cc)":  ("Two-Wheeler",   2400,  6.5, 1.0,  4.2, False),
-    "140/70-17 (Performance Bike)":       ("Two-Wheeler",   4200,  6.5, 1.0,  5.4, False),
-    "145/80 R12 (Entry Hatchback)":       ("Passenger Car", 3200,  7.5, 1.6,  6.2, False),
-    "155/80 R13 (Compact Hatchback)":     ("Passenger Car", 3800,  7.8, 1.6,  6.8, False),
-    "165/80 R14 (Hatchback / Swift)":     ("Passenger Car", 4500,  8.0, 1.6,  7.4, False),
-    "175/65 R15 (Premium Hatch / Sedan)": ("Passenger Car", 5400,  8.0, 1.6,  7.8, False),
-    "185/65 R15 (Sedan / Compact)":       ("Passenger Car", 5900,  8.0, 1.6,  8.2, False),
-    "195/55 R16 (Premium Hatch / i20)":   ("Passenger Car", 6800,  8.0, 1.6,  8.5, False),
-    "195/65 R15 (Mid-Size Sedan)":        ("Passenger Car", 6300,  8.0, 1.6,  8.6, False),
-    "205/65 R16 (Compact SUV / MPV)":     ("SUV / MPV",     7800,  8.5, 1.6, 10.2, False),
-    "215/60 R17 (Mid-Size SUV / Creta)":  ("SUV / MPV",     9200,  8.5, 1.6, 11.4, False),
-    "235/65 R17 (Full-Size SUV / XUV)":   ("SUV / MPV",    11200,  9.0, 1.6, 13.5, False),
-    "265/65 R17 (Heavy SUV / Fortuner)":  ("SUV / MPV",    14500,  9.5, 1.6, 16.0, True),
-    "185 R14 LT (Light Commercial Van)":  ("Commercial",    6400, 10.5, 1.6, 12.5, True),
-    "7.00-15 LT (Mini Truck / Ace)":      ("Commercial",    8200, 11.5, 1.6, 16.5, True),
-    "8.25-16 (Medium Commercial Truck)":  ("Commercial",   14800, 13.0, 1.6, 28.0, True),
-    "10.00 R20 (Heavy Truck / Bus)":      ("Commercial",   22500, 15.0, 1.6, 52.0, True),
-    "295/80 R22.5 (Highway Radial Bus)":  ("Commercial",   26500, 15.5, 1.6, 56.0, True),
+    "2.50-16":      ("Moped",                  950,   5.0, 1.0,  2.2, False),
+    "4.00-8":       ("Three-Wheeler",         1450,   7.5, 1.6,  4.6, False),
+    "90/100-10":    ("Scooter",               1350,   5.5, 1.0,  2.6, False),
+    "90/90-12":     ("Scooter",               1450,   5.5, 1.0,  2.8, False),
+    "80/100-18":    ("Motorcycle",            1900,   6.0, 1.0,  3.4, False),
+    "100/80-17":    ("Motorcycle",            2300,   6.2, 1.0,  4.0, False),
+    "100/90-17":    ("Motorcycle",            2400,   6.5, 1.0,  4.2, False),
+    "140/70-17":    ("Motorcycle",            4200,   6.5, 1.0,  5.4, False),
+    "180/55 ZR17":  ("Superbike",            15500,   6.0, 1.0,  6.6, False),
+    "145/80 R12":   ("Passenger Car",         3200,   7.5, 1.6,  6.2, False),
+    "155/80 R13":   ("Passenger Car",         3800,   7.8, 1.6,  6.8, False),
+    "165/80 R14":   ("Passenger Car",         4500,   8.0, 1.6,  7.4, False),
+    "175/65 R15":   ("Passenger Car",         5400,   8.0, 1.6,  7.8, False),
+    "185/65 R15":   ("Passenger Car",         5900,   8.0, 1.6,  8.2, False),
+    "195/55 R16":   ("Passenger Car",         6800,   8.0, 1.6,  8.5, False),
+    "195/65 R15":   ("Passenger Car",         6300,   8.0, 1.6,  8.6, False),
+    "205/65 R16":   ("SUV / MPV",             7800,   8.5, 1.6, 10.2, False),
+    "215/60 R17":   ("SUV / MPV",             9200,   8.5, 1.6, 11.4, False),
+    "235/65 R17":   ("SUV / MPV",            11200,   9.0, 1.6, 13.5, False),
+    "265/65 R17":   ("SUV / MPV",            14500,   9.5, 1.6, 16.0, True),
+    "305/30 R21":   ("Luxury / Sports",      41000,   7.5, 1.6, 15.0, False),
+    "185 R14 LT":   ("LCV",                   6400,  10.5, 1.6, 12.5, True),
+    "7.00-15 LT":   ("LCV",                   8200,  11.5, 1.6, 16.5, True),
+    "8.25-16":      ("Commercial Truck / Bus", 14800, 13.0, 1.6, 28.0, True),
+    "10.00 R20":    ("Commercial Truck / Bus", 23500, 15.5, 1.6, 54.0, True),
+    "295/80 R22.5": ("Commercial Truck / Bus", 26500, 15.5, 1.6, 56.0, True),
+    "13.6-28":      ("Tractor",              18500,  30.0, 3.0, 56.0, True),
+    "17.5-25":      ("OTR / Industrial",     58000,  30.0, 4.0, 155.0, True),
 }
 
 BRAND_MULTIPLIERS = {
+    "Premium (Michelin / Bridgestone / Pirelli / Continental / Yokohama)": 1.12,
+    "Mainstream (MRF / Apollo / CEAT / JK / TVS / Eurogrip / BKT)": 1.00,
+    "Budget / Unbranded": 0.85,
+    # Backward-compatible aliases for Streamlit app.py
     "Premium (Michelin / Bridgestone / Yokohama / Continental)": 1.10,
     "Mainstream (MRF / Apollo / CEAT / JK / TVS / Eurogrip)": 1.00,
-    "Budget / Unbranded": 0.85,
 }
+
+PREMIUM_BRANDS = (
+    "michelin", "pirelli", "bridgestone", "continental", "yokohama", "goodyear",
+    "dunlop", "metzeler", "hankook", "bfgoodrich", "vredestein", "toyo", "falken",
+)
+MAINSTREAM_BRANDS = (
+    "mrf", "apollo", "ceat", "jk", "tvs", "eurogrip", "birla", "bkt", "ralco",
+    "maxxis", "timsun", "kenda", "kelly", "firestone", "kumho",
+)
 
 WEAR_MULTIPLIERS = {
     "Even Wear": 1.00,
@@ -67,31 +88,314 @@ INTERNAL_MULTIPLIERS = {
 }
 
 CATEGORY_CODE = {
-    "Two-Wheeler": 0.0,
-    "Passenger Car": 1.0,
+    "Moped": 0.0,
+    "Three-Wheeler": 0.3,
+    "Scooter": 0.5,
+    "Motorcycle": 0.8,
+    "Two-Wheeler": 0.8,
+    "Superbike": 1.2,
+    "Passenger Car": 1.5,
     "SUV / MPV": 2.0,
+    "Luxury / Sports": 2.4,
+    "LCV": 2.8,
     "Commercial": 3.0,
+    "Commercial Truck / Bus": 3.2,
+    "Tractor": 3.6,
+    "OTR / Industrial": 4.0,
 }
 
+EXPECTED_NEW_LIFE_KM = {
+    "Moped": 22000,
+    "Three-Wheeler": 28000,
+    "Scooter": 24000,
+    "Motorcycle": 28000,
+    "Two-Wheeler": 26000,
+    "Superbike": 12000,
+    "Passenger Car": 45000,
+    "SUV / MPV": 52000,
+    "Luxury / Sports": 32000,
+    "LCV": 55000,
+    "Commercial": 75000,
+    "Commercial Truck / Bus": 85000,
+    "Tractor": 60000,
+    "OTR / Industrial": 50000,
+}
 
-def _supabase_headers(supabase_key: str) -> dict:
+SINGLE_AXLE_CATEGORIES = {"Moped", "Scooter", "Motorcycle", "Superbike", "Two-Wheeler"}
+
+
+def _supabase_headers(supabase_key: str, prefer: str | None = None) -> dict:
     headers = {
         "apikey": supabase_key,
         "Content-Type": "application/json",
     }
     if not supabase_key.startswith("sb_secret_"):
         headers["Authorization"] = f"Bearer {supabase_key}"
+    if prefer:
+        headers["Prefer"] = prefer
     return headers
 
 
-def load_live_market_data(supabase_url: str = "", supabase_key: str = "") -> pd.DataFrame:
-    """Fetches latest market snapshot per size from Supabase, falling back to local GitHub CSV."""
+# ==============================================================================
+# 1. UNIVERSAL ISO SIDEWALL PARSER & PHYSICS AUTO-SPEC ENGINE
+# ==============================================================================
+
+def parse_tyre_size(raw_size: str) -> dict:
+    """
+    Normalizes any Indian/global tyre size string (from XL 100 to Porsche to OTR)
+    into a canonical size key and physical geometry parameters.
+    """
+    if not raw_size or not str(raw_size).strip():
+        return {"valid": False, "canonical": "", "raw": ""}
+
+    s = str(raw_size).split("(")[0].strip().upper()
+    s = s.replace("×", "X").replace("–", "-").replace("—", "-")
+    s = re.sub(r"\s+", " ", s)
+
+    ply_match = re.search(r"\b(\d{1,2})\s*PR\b", s)
+    ply_rating = int(ply_match.group(1)) if ply_match else None
+    is_mc = bool(re.search(r"\bM/C\b|\bMC\b", s))
+    is_3w = bool(re.search(r"\b3W\b", s))
+    is_zr = "ZR" in s
+
+    # Remove M/C before checking commercial "C" suffix so M/C never triggers LT
+    s_no_mc = re.sub(r"\bM/C\b|\bMC\b", "", s)
+    is_lt = bool(re.search(r"(^LT\b|\bLT\b|\d\s*C(?:\b|$))", s_no_mc))
+
+    clean = re.sub(r"\b(P|LT)\s*(?=\d)", "", s_no_mc)
+    clean = re.sub(r"(\d)\s*C\b", r"\1", clean)
+    clean = re.sub(r"\b(\d{1,2}\s*PR|XL|RF|RFT|TL|TT|TUBELESS|TUBE|M\+S|3PMSF)\b", "", clean)
+    clean = re.sub(r"\b\d{2,3}(?:/\d{2,3})?[A-Z]\b", "", clean)
+    clean = re.sub(r"\b(LT|3W)\b", "", clean)
+    clean = re.sub(r"\s+", " ", clean).strip()
+
+    # Pattern A: Flotation / Forklift inch (e.g. 28x9-15, 31x10.50 R15)
+    m_fl = re.match(r"^(\d+(?:\.\d+)?)\s*X\s*(\d+(?:\.\d+)?)\s*([R\-])\s*(\d+(?:\.\d+)?)$", clean)
+    if m_fl:
+        od_in, w_in, sep, rim_in = float(m_fl.group(1)), float(m_fl.group(2)), m_fl.group(3), float(m_fl.group(4))
+        w_mm = round(w_in * 25.4, 1)
+        od_mm = round(od_in * 25.4, 1)
+        sh_mm = max(20.0, (od_mm - rim_in * 25.4) / 2.0)
+        ar = round((sh_mm / max(1.0, w_mm)) * 100.0, 1)
+        canon = f"{od_in:g}x{w_in:g}{'-' if sep == '-' else ' R'}{rim_in:g}"
+        return {
+            "valid": True, "canonical": canon, "format": "flotation",
+            "width_mm": w_mm, "aspect_ratio": ar, "rim_in": rim_in,
+            "outer_diameter_mm": od_mm, "construction": sep,
+            "is_lt": is_lt, "is_zr": is_zr, "is_mc": is_mc, "is_3w": is_3w, "ply_rating": ply_rating,
+        }
+
+    # Pattern B: Metric / Slash format (e.g. 185/65 R15, 100/80-17, 120/70 ZR17, 295/80 R22.5)
+    m_met = re.match(r"^(\d+(?:\.\d+)?)\s*/\s*(\d+)\s*(ZR|R|B|-|\s)?\s*(\d+(?:\.\d+)?)$", clean)
+    if m_met:
+        w_raw, ar_str, constr, rim_str = m_met.groups()
+        w_val = float(w_raw)
+        ar = float(ar_str)
+        rim_in = float(rim_str)
+        constr = (constr or "-").strip() or "-"
+        w_mm = round(w_val * 25.4, 1) if w_val < 30.0 else w_val
+        od_mm = round((rim_in * 25.4) + 2.0 * (w_mm * (ar / 100.0)), 1)
+        rim_fmt = f"{rim_in:g}"
+        w_fmt = f"{w_val:g}"
+
+        if constr in ("R", "ZR", "B"):
+            canon = f"{w_fmt}/{int(ar)} {constr}{rim_fmt}"
+        else:
+            canon = f"{w_fmt}/{int(ar)}-{rim_fmt}"
+        if is_3w and canon == "90/90-12":
+            canon = "90/90-12 3W"
+        elif is_lt and not is_mc and not canon.endswith("LT"):
+            canon = f"{canon} LT"
+
+        return {
+            "valid": True, "canonical": canon, "format": "metric",
+            "width_mm": w_mm, "aspect_ratio": ar, "rim_in": rim_in,
+            "outer_diameter_mm": od_mm, "construction": constr,
+            "is_lt": is_lt and not is_mc, "is_zr": is_zr or constr == "ZR",
+            "is_mc": is_mc, "is_3w": is_3w, "ply_rating": ply_rating,
+        }
+
+    # Pattern C: Metric Commercial without aspect ratio (e.g. 185 R14 LT, 185R14C)
+    m_lcv = re.match(r"^(\d{3})\s*(R|-)\s*(\d+(?:\.\d+)?)$", clean)
+    if m_lcv:
+        w_mm = float(m_lcv.group(1))
+        constr = m_lcv.group(2)
+        rim_in = float(m_lcv.group(3))
+        ar = 82.0
+        od_mm = round((rim_in * 25.4) + 2.0 * (w_mm * (ar / 100.0)), 1)
+        canon = f"{int(w_mm)} {constr}{rim_in:g} LT"
+        return {
+            "valid": True, "canonical": canon, "format": "metric_lcv",
+            "width_mm": w_mm, "aspect_ratio": ar, "rim_in": rim_in,
+            "outer_diameter_mm": od_mm, "construction": constr,
+            "is_lt": True, "is_zr": False, "is_mc": False, "is_3w": is_3w, "ply_rating": ply_rating,
+        }
+
+    # Pattern D: Inch / Commercial / Moped / Auto / Tractor / OTR
+    m_in = re.match(r"^(\d+(?:\.\d+)?)\s*(R|-|\s)\s*(\d+(?:\.\d+)?)$", clean)
+    if m_in:
+        w_in = float(m_in.group(1))
+        constr = m_in.group(2).strip() or "-"
+        rim_in = float(m_in.group(3))
+        w_mm = round(w_in * 25.4, 1)
+        ar = 92.0 if rim_in >= 20 else (85.0 if w_in >= 6.0 else 95.0)
+        od_mm = round((rim_in * 25.4) + 2.0 * (w_mm * (ar / 100.0)), 1)
+
+        w_str = m_in.group(1)
+        if "." not in w_str and w_in < 10.0:
+            w_str = f"{w_in:.2f}"
+        rim_fmt = f"{rim_in:g}"
+        canon = f"{w_str} R{rim_fmt}" if constr == "R" else f"{w_str}-{rim_fmt}"
+        if is_lt and rim_in <= 16.5 and w_in <= 7.5:
+            canon = f"{canon} LT"
+
+        return {
+            "valid": True, "canonical": canon, "format": "inch",
+            "width_mm": w_mm, "aspect_ratio": ar, "rim_in": rim_in,
+            "outer_diameter_mm": od_mm, "construction": constr,
+            "is_lt": is_lt, "is_zr": False, "is_mc": is_mc, "is_3w": is_3w, "ply_rating": ply_rating,
+        }
+
+    return {"valid": False, "canonical": raw_size.strip(), "raw": raw_size.strip()}
+
+
+def infer_specs_from_geometry(
+    parsed: dict,
+    hint_category: str | None = None,
+    tread_type: str = "H/T",
+) -> dict:
+    """
+    Physics-based auto-spec engine for ANY unseen tyre size.
+    Derives vehicle category, carcass weight (kg), OEM tread depth, legal limit,
+    retread eligibility, and baseline INR MRP directly from parsed ISO dimensions.
+    """
+    if not parsed.get("valid"):
+        return {
+            "size": parsed.get("canonical", "Unknown"),
+            "category": hint_category or "Passenger Car",
+            "vehicle_examples": "Auto-Discovered Tyre",
+            "base_mrp": 5500.0, "oem_mm": 8.0, "legal_mm": 1.6,
+            "weight_kg": 8.5, "retread_eligible": False,
+        }
+
+    w = parsed["width_mm"]
+    ar = parsed["aspect_ratio"]
+    rim = parsed["rim_in"]
+    od = parsed["outer_diameter_mm"]
+    constr = parsed["construction"]
+    is_lt = parsed.get("is_lt", False)
+    is_zr = parsed.get("is_zr", False)
+    is_mc = parsed.get("is_mc", False)
+    is_3w = parsed.get("is_3w", False)
+    ply = parsed.get("ply_rating") or 0
+    fmt = parsed.get("format", "metric")
+
+    if hint_category in CATEGORY_CODE:
+        cat = hint_category
+    elif is_3w or (fmt == "inch" and rim in (8, 10, 12) and 92 <= w <= 125):
+        cat = "Three-Wheeler"
+    elif fmt == "flotation":
+        cat = "OTR / Industrial" if (rim <= 15 and od <= 750) else "SUV / MPV"
+    elif fmt == "inch" and rim >= 24 and w >= 220:
+        cat = "OTR / Industrial" if rim == 25 else "Tractor"
+    elif rim == 25 or (fmt == "inch" and rim in (9, 12) and w >= 145):
+        cat = "OTR / Industrial"
+    elif fmt == "inch" and rim in (15, 16) and 120 <= w <= 195 and not is_lt and ply < 8:
+        cat = "Tractor"
+    elif rim in (17.5, 19.5, 22.5) or (rim >= 20 and (fmt == "inch" or ar >= 65)) or (fmt == "inch" and w >= 200 and rim >= 16):
+        cat = "Commercial Truck / Bus"
+    elif is_lt or fmt == "metric_lcv" or ply >= 8:
+        cat = "LCV"
+    elif fmt == "inch" and w <= 72 and rim in (16, 17):
+        cat = "Moped"
+    elif w <= 145 and rim <= 15 and (constr == "-" or fmt == "inch" or is_mc):
+        cat = "Scooter"
+    elif (is_zr and rim == 17 and w <= 210) or constr == "B" or (is_mc and w >= 160):
+        cat = "Superbike"
+    elif is_mc or ((constr == "-" or fmt == "inch") and w <= 160 and rim in (15, 16, 17, 18, 19, 21)):
+        cat = "Motorcycle"
+    elif rim >= 20 or (rim >= 18 and ar <= 45) or (w >= 265 and ar <= 50) or (is_zr and w >= 215):
+        cat = "Luxury / Sports"
+    elif w >= 215 and (ar >= 55 or rim >= 17):
+        cat = "SUV / MPV"
+    else:
+        cat = "Passenger Car"
+
+    sw_h = w * (ar / 100.0)
+    d_mean_m = (od - sw_h) / 1000.0
+    tread_arc_m = (w + 1.8 * sw_h) / 1000.0
+    shell_area_m2 = math.pi * d_mean_m * tread_arc_m
+
+    density_factor = {
+        "Moped": 8.0, "Three-Wheeler": 14.5, "Scooter": 9.5, "Motorcycle": 10.2,
+        "Superbike": 10.8, "Passenger Car": 12.2, "SUV / MPV": 13.8, "Luxury / Sports": 16.0,
+        "LCV": 17.5, "Commercial Truck / Bus": 31.0, "Tractor": 20.0, "OTR / Industrial": 34.0,
+    }.get(cat, 12.0)
+    weight_kg = round(max(1.8, shell_area_m2 * density_factor), 1)
+
+    tread_boost = 2.0 if tread_type in ("A/T", "M/T") else 0.0
+    oem_map = {
+        "Moped": 5.0, "Three-Wheeler": 7.5, "Scooter": 5.8, "Motorcycle": 6.4,
+        "Superbike": 6.0, "Passenger Car": 7.8, "SUV / MPV": 8.8, "Luxury / Sports": 7.8,
+        "LCV": 11.0, "Commercial Truck / Bus": 15.0,
+        "Tractor": 28.0 if rim >= 24 else 14.0,
+        "OTR / Industrial": 30.0 if rim >= 20 else 16.0,
+    }
+    oem_mm = round(oem_map.get(cat, 8.0) + tread_boost, 1)
+    legal_mm = 1.0 if cat in SINGLE_AXLE_CATEGORIES else (3.0 if cat in ("Tractor", "OTR / Industrial") and rim >= 20 else 1.6)
+    retread_ok = cat in ("LCV", "Commercial Truck / Bus") or (cat in ("Tractor", "OTR / Industrial") and rim >= 16) or (cat == "SUV / MPV" and w >= 245)
+
+    mrp_per_kg = {
+        "Moped": 440, "Three-Wheeler": 330, "Scooter": 550, "Motorcycle": 620,
+        "Superbike": 2300, "Passenger Car": 740, "SUV / MPV": 860, "Luxury / Sports": 2300,
+        "LCV": 510, "Commercial Truck / Bus": 460, "Tractor": 340, "OTR / Industrial": 380,
+    }.get(cat, 750)
+    base_mrp = round((weight_kg * mrp_per_kg) / 100.0) * 100.0
+
+    return {
+        "size": parsed["canonical"], "category": cat,
+        "vehicle_examples": f"Auto-Discovered ({cat})",
+        "base_mrp": float(max(800.0, base_mrp)),
+        "oem_mm": oem_mm, "legal_mm": legal_mm, "weight_kg": weight_kg, "retread_eligible": retread_ok,
+    }
+
+
+# ==============================================================================
+# 2. SUPABASE CLOUD CATALOG + LIVE MARKET DATA + AUTO-DISCOVERY
+# ==============================================================================
+
+def load_tyre_catalog(supabase_url: str = "", supabase_key: str = "") -> dict[str, dict]:
+    """Loads all 195+ sizes from Supabase tyre_catalog, falling back to local TYRE_SPECS."""
     url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
     key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
 
     if url and key:
         try:
-            endpoint = f"{url}/rest/v1/daily_market_snapshots?select=*&order=snapshot_date.desc&limit=100"
+            endpoint = f"{url}/rest/v1/tyre_catalog?select=*&limit=2000"
+            resp = requests.get(endpoint, headers=_supabase_headers(key), timeout=15)
+            if resp.status_code == 200 and resp.json():
+                return {row["size"]: row for row in resp.json()}
+        except Exception:
+            pass
+
+    return {
+        sz: {
+            "size": sz, "category": cat, "vehicle_examples": cat,
+            "base_mrp": mrp, "oem_mm": oem, "legal_mm": leg,
+            "weight_kg": wt, "retread_eligible": ret,
+        }
+        for sz, (cat, mrp, oem, leg, wt, ret) in TYRE_SPECS.items()
+    }
+
+
+def load_live_market_data(supabase_url: str = "", supabase_key: str = "") -> pd.DataFrame:
+    """Fetches latest market snapshot per size from Supabase, falling back to local CSV."""
+    url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
+    key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
+
+    if url and key:
+        try:
+            endpoint = f"{url}/rest/v1/daily_market_snapshots?select=*&order=snapshot_date.desc&limit=1000"
             resp = requests.get(endpoint, headers=_supabase_headers(key), timeout=15)
             if resp.status_code == 200 and resp.json():
                 df = pd.DataFrame(resp.json())
@@ -106,25 +410,387 @@ def load_live_market_data(supabase_url: str = "", supabase_key: str = "") -> pd.
             df = df.rename(columns={"date": "snapshot_date"})
         return df
 
-    # Ultimate static fallback
     rows = [
         {
             "snapshot_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            "size": s,
-            "category": cat,
-            "daily_mrp": mrp,
-            "live_7d_median_mrp": mrp,
-            "price_source": "Catalog_Baseline",
-            "rss4_inr_kg": 185.0,
-            "scrap_rate_inr_kg": 28.0,
+            "size": s, "category": cat, "daily_mrp": mrp, "live_7d_median_mrp": mrp,
+            "price_source": "Catalog_Baseline", "rss4_inr_kg": 185.0, "scrap_rate_inr_kg": 28.0,
         }
         for s, (cat, mrp, *_) in TYRE_SPECS.items()
     ]
     return pd.DataFrame(rows)
 
 
+def register_discovered_size(spec: dict, supabase_url: str = "", supabase_key: str = "") -> bool:
+    """Auto-registers a brand-new unseen size into Supabase tyre_catalog for nightly scraping."""
+    url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
+    key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
+    if not url or not key or not spec.get("size"):
+        return False
+
+    payload = {
+        "size": spec["size"],
+        "category": spec["category"],
+        "vehicle_examples": spec.get("vehicle_examples", f"Auto-Discovered ({spec['category']})"),
+        "base_mrp": float(spec["base_mrp"]),
+        "oem_mm": float(spec["oem_mm"]),
+        "legal_mm": float(spec["legal_mm"]),
+        "weight_kg": float(spec["weight_kg"]),
+        "retread_eligible": bool(spec.get("retread_eligible", False)),
+        "needs_web_verify": True,
+        "is_auto_discovered": True,
+    }
+    try:
+        endpoint = f"{url}/rest/v1/tyre_catalog?on_conflict=size"
+        resp = requests.post(
+            endpoint,
+            headers=_supabase_headers(key, prefer="resolution=ignore-duplicates"),
+            json=payload,
+            timeout=10,
+        )
+        return resp.status_code in (200, 201)
+    except Exception:
+        return False
+
+
+def price_unseen_size_on_demand(
+    size: str,
+    category: str,
+    brand_model: str = "",
+    baseline_mrp: float = 5000.0,
+    api_key: str = "",
+) -> tuple[float, str]:
+    """Queries Gemini for an instant Indian retail single-tyre MRP on unseen sizes or exact brand-models."""
+    key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+    if not key:
+        return float(baseline_mrp), "Physics_Geometry_Estimate"
+
+    brand_clause = f" specifically for '{brand_model}'" if brand_model else ""
+    prompt = (
+        f"Estimate the realistic current Indian retail replacement price (in INR, single NEW tyre) "
+        f"for tyre size '{size}' ({category}){brand_clause}.\n"
+        f"Geometry baseline reference: ₹{int(baseline_mrp)}.\n"
+        'Return ONLY JSON: {"price": <integer_inr>, "vehicle_examples": "<short typical vehicles>"}'
+    )
+    client = genai.Client(api_key=key)
+    for model_name in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+            )
+            parsed = json.loads(resp.text or "{}")
+            val = parsed.get("price")
+            if isinstance(val, (int, float)) and 400 <= val <= 350000:
+                return round(float(val), 0), "AI_OnDemand_Live"
+        except Exception:
+            continue
+    return float(baseline_mrp), "Physics_Geometry_Estimate"
+
+
+def resolve_tyre_size(
+    raw_size: str,
+    catalog: dict[str, dict],
+    market_df: pd.DataFrame,
+    brand_model: str = "",
+    hint_category: str | None = None,
+    tread_type: str = "H/T",
+    api_key: str = "",
+    supabase_url: str = "",
+    supabase_key: str = "",
+    auto_register: bool = True,
+) -> dict:
+    """
+    Universal resolver:
+    1. Normalizes raw_size via ISO parser.
+    2. Checks Supabase tyre_catalog & daily_market_snapshots.
+    3. If unseen, runs Physics Auto-Spec + On-Demand Gemini Pricing + Auto-Registers in Supabase.
+    """
+    parsed = parse_tyre_size(raw_size)
+    canonical = parsed["canonical"] if parsed.get("valid") else raw_size.strip()
+
+    spec = catalog.get(canonical) or catalog.get(raw_size.strip())
+    auto_discovered = False
+
+    if spec is None:
+        norm_target = re.sub(r"[\s\-]", "", canonical.upper())
+        for k, v in catalog.items():
+            if re.sub(r"[\s\-]", "", k.upper()) == norm_target:
+                spec = v
+                canonical = k
+                break
+
+    if spec is None:
+        spec = infer_specs_from_geometry(parsed, hint_category=hint_category, tread_type=tread_type)
+        on_demand_mrp, on_demand_src = price_unseen_size_on_demand(
+            spec["size"], spec["category"], brand_model, spec["base_mrp"], api_key=api_key
+        )
+        spec["base_mrp"] = on_demand_mrp
+        auto_discovered = True
+        if auto_register and parsed.get("valid"):
+            register_discovered_size(spec, supabase_url=supabase_url, supabase_key=supabase_key)
+        live_mrp, price_source, snapshot_date = (
+            on_demand_mrp, on_demand_src, datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        )
+    else:
+        live_mrp = float(spec["base_mrp"])
+        price_source = "Catalog_Seed_Baseline"
+        snapshot_date = ""
+
+    scrap_rate = 28.0
+    if not market_df.empty:
+        if "scrap_rate_inr_kg" in market_df.columns:
+            valid_scraps = market_df["scrap_rate_inr_kg"].dropna()
+            if not valid_scraps.empty:
+                scrap_rate = float(valid_scraps.iloc[0])
+
+        match = market_df[market_df["size"] == canonical]
+        if match.empty:
+            match = market_df[market_df["size"].astype(str).str.startswith(canonical)]
+        if not match.empty:
+            row = match.iloc[0]
+            live_mrp = float(row.get("live_7d_median_mrp") or row.get("daily_mrp") or live_mrp)
+            price_source = str(row.get("price_source") or price_source)
+            snapshot_date = str(row.get("snapshot_date") or snapshot_date)
+            if pd.notna(row.get("scrap_rate_inr_kg")):
+                scrap_rate = float(row["scrap_rate_inr_kg"])
+
+    return {
+        "size": spec["size"],
+        "category": spec["category"],
+        "vehicle_examples": spec.get("vehicle_examples", spec["category"]),
+        "oem_mm": float(spec["oem_mm"]),
+        "legal_mm": float(spec["legal_mm"]),
+        "weight_kg": float(spec["weight_kg"]),
+        "retread_eligible": bool(spec.get("retread_eligible", False)),
+        "live_mrp": float(live_mrp),
+        "price_source": price_source,
+        "snapshot_date": snapshot_date,
+        "scrap_rate_inr_kg": float(scrap_rate),
+        "auto_discovered": auto_discovered,
+        "parsed_geometry": parsed,
+    }
+
+
+# ==============================================================================
+# 3. COMPUTER VISION: QUALITY GATE, ₹5 COIN SCALE CALIBRATION & GEMINI VISION
+# ==============================================================================
+
+def compute_image_quality_metrics(image_bytes: bytes, detect_coin: bool = False) -> dict:
+    """
+    Runs fast OpenCV checks on smartphone photos:
+    - Laplacian sharpness (focus gate)
+    - Canny tread groove edge density
+    - Brightness & Specular glare % (anti-fraud tyre-shine gloss check)
+    - Optional Indian ₹5 coin (23.0 mm) Hough Circle scale calibration
+    """
+    arr = np.frombuffer(image_bytes, np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        return {
+            "sharpness": 0.0, "groove_edge_density": 0.0, "brightness": 0.0,
+            "glare_pct": 0.0, "photo_ok": False, "shine_warning": False,
+            "scale_calibrated": False, "px_per_mm": None,
+        }
+
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    edges = cv2.Canny(gray, 60, 150)
+    groove_density = float(np.mean(edges > 0) * 100.0)
+    brightness = float(np.mean(gray))
+    glare_pct = float(np.mean(gray >= 242) * 100.0)
+
+    px_per_mm = None
+    scale_calibrated = False
+    if detect_coin:
+        h, w = gray.shape[:2]
+        min_r = max(18, int(min(h, w) * 0.04))
+        max_r = max(min_r + 10, int(min(h, w) * 0.22))
+        blurred = cv2.GaussianBlur(gray, (9, 9), 2)
+        circles = cv2.HoughCircles(
+            blurred, cv2.HOUGH_GRADIENT, dp=1.2, minDist=min_r * 2,
+            param1=100, param2=42, minRadius=min_r, maxRadius=max_r,
+        )
+        if circles is not None and len(circles[0]) > 0:
+            radius_px = float(circles[0][0][2])
+            px_per_mm = round((2.0 * radius_px) / 23.0, 2)
+            scale_calibrated = True
+
+    return {
+        "sharpness": round(sharpness, 1),
+        "groove_edge_density": round(groove_density, 2),
+        "brightness": round(brightness, 1),
+        "glare_pct": round(glare_pct, 2),
+        "photo_ok": sharpness >= 45.0 and 35.0 <= brightness <= 235.0,
+        "shine_warning": glare_pct >= 8.5,
+        "scale_calibrated": scale_calibrated,
+        "px_per_mm": px_per_mm,
+    }
+
+
+def verify_live_frame_with_gemini(image_bytes: bytes, scan_pass: str = "tread", api_key: str = "") -> dict:
+    """
+    Stage 2 Live Scanner Gate: Confirms whether a crisp phone camera frame shows readable
+    tread grooves ('tread') or readable sidewall size/DOT markings ('sidewall').
+    """
+    key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+    if not key:
+        return {"ok": False, "feedback": "GEMINI_API_KEY missing on server."}
+
+    pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    pil_img.thumbnail((800, 800))
+
+    if scan_pass == "sidewall":
+        instruction = (
+            "You are gating a live smartphone scanner reading a tyre SIDEWALL.\n"
+            "Set ok=true ONLY if a tyre sidewall is visible and the stamped tyre size code "
+            "(e.g. 185/65 R15, 100/80-17, 2.50-16, 10.00 R20) is readable.\n"
+            "If NOT readable, set ok=false and give a 5-8 word camera instruction "
+            "(e.g. 'Move closer to stamped size text', 'Reduce glare — tilt phone slightly', 'Center sidewall lettering in box')."
+        )
+    else:
+        instruction = (
+            "You are gating a live smartphone scanner inspecting tyre TREAD GROOVES.\n"
+            "Set ok=true ONLY if a tyre tread face is clearly visible in focus with grooves/blocks measurable.\n"
+            "If NOT readable, set ok=false and give a 5-8 word camera instruction "
+            "(e.g. 'Point directly at tyre tread grooves', 'Turn on flash or move to light', 'Move closer to tread channels')."
+        )
+
+    prompt = instruction + '\nReturn ONLY JSON: {"ok": true/false, "feedback": "<short coaching>", "detected_size_preview": "<size or null>"}'
+    client = genai.Client(api_key=key)
+    for model_name in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=[prompt, pil_img],
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.1),
+            )
+            parsed = json.loads(resp.text or "{}")
+            if isinstance(parsed, dict) and "ok" in parsed:
+                parsed["model_used"] = model_name
+                return parsed
+        except Exception:
+            continue
+    return {"ok": False, "feedback": "AI gate busy — hold steady for a second."}
+
+
+def classify_brand_tier(brand_name: str) -> str:
+    low = (brand_name or "").lower()
+    if any(b in low for b in PREMIUM_BRANDS):
+        return "Premium (Michelin / Bridgestone / Pirelli / Continental / Yokohama)"
+    if any(b in low for b in MAINSTREAM_BRANDS):
+        return "Mainstream (MRF / Apollo / CEAT / JK / TVS / Eurogrip / BKT)"
+    return "Mainstream (MRF / Apollo / CEAT / JK / TVS / Eurogrip / BKT)" if not low or low == "unknown" else "Budget / Unbranded"
+
+
+def inspect_tyre_dual_pass(
+    tread_bytes: bytes,
+    sidewall_bytes: bytes | None = None,
+    coin_present: bool = False,
+    px_per_mm: float | None = None,
+    api_key: str = "",
+) -> dict:
+    """
+    Universal 1- or 2-Photo Gemini Vision Inspector:
+    Reads ANY tyre size, brand, model, load/speed rating, DOT code, 3-zone tread depth,
+    wear pattern, defects, and anti-fraud tampering indicators.
+    """
+    key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+    if not key:
+        return {"error": "GEMINI_API_KEY missing."}
+
+    contents = []
+    scale_hint = (
+        "CALIBRATION REFERENCE: An Indian ₹5 coin (23.0 mm diameter) is present in the tread photo"
+        + (f" (~{px_per_mm} px/mm)." if px_per_mm else ".")
+        + " Anchor your tread groove depth estimates strictly against the coin thickness/diameter and any visible 1.6 mm TWI bars.\n"
+        if coin_present
+        else "Anchor tread depth against visible Tread Wear Indicator (TWI) bars (1.6 mm on cars/trucks, 1.0 mm on 2-wheelers) and standard groove geometry.\n"
+    )
+
+    prompt = (
+        "You are a senior automotive tyre inspection engineer analyzing smartphone photos of a used tyre in India.\n"
+        "You may receive 1 photo (tread/overall) or 2 photos (Photo 1 = Tread Face, Photo 2 = Sidewall Markings).\n"
+        "Read the EXACT sidewall tyre size for ANY vehicle segment (moped like 2.50-16, auto 4.00-8, scooter 90/90-12, "
+        "bike 100/80-17, superbike 180/55 ZR17, car 185/65 R15, SUV 265/65 R17, luxury/Porsche 305/30 R21, LCV 185 R14 LT, "
+        "truck/bus 10.00 R20 or 295/80 R22.5, tractor 13.6-28, or OTR/forklift).\n"
+        + scale_hint
+        + "Also inspect for anti-fraud red flags: excessive glossy silicone tyre shine hiding dry rot, non-factory hand-regrooved channels, "
+        "or buffed/missing DOT serial codes.\n\n"
+        f"Valid wear_class values: {json.dumps(list(WEAR_MULTIPLIERS.keys()))}\n"
+        f"Valid defect_class values: {json.dumps(list(DEFECT_MULTIPLIERS.keys()))}\n\n"
+        "Return ONLY raw JSON with these exact keys:\n"
+        "{\n"
+        '  "size_raw": "<exact size stamped on sidewall e.g. 185/65 R15 or null if unreadable>",\n'
+        '  "vehicle_segment_hint": "<Moped|Three-Wheeler|Scooter|Motorcycle|Superbike|Passenger Car|SUV / MPV|Luxury / Sports|LCV|Commercial Truck / Bus|Tractor|OTR / Industrial|null>",\n'
+        '  "brand_name": "<brand e.g. MRF, Michelin, Apollo, CEAT, Pirelli or Unknown>",\n'
+        '  "brand_model": "<model pattern e.g. ZVTV, Primacy 4 ST, Pilot Sport 4S or empty>",\n'
+        '  "load_speed_rating": "<e.g. 88H, 54P, 152/148K or empty>",\n'
+        '  "tread_type": "<H/T|A/T|M/T|Sport|Commercial>",\n'
+        '  "dot_week": <integer 1-52 if visible else null>,\n'
+        '  "dot_year": <4-digit integer year if visible else null>,\n'
+        '  "inner_mm": <float inner shoulder groove depth in mm>,\n'
+        '  "center_mm": <float center groove depth in mm>,\n'
+        '  "outer_mm": <float outer shoulder groove depth in mm>,\n'
+        '  "twi_visible": <true|false>,\n'
+        '  "wear_class": "<one of the valid wear_class values>",\n'
+        '  "defect_class": "<one of the valid defect_class values>",\n'
+        '  "fraud_flags": ["<list any detected red flags or empty list []>"],\n'
+        '  "confidence": "<High|Medium|Low>",\n'
+        '  "inspection_notes": "<2 concise technical sentences describing groove wear, sidewall state, and markings>"\n'
+        "}"
+    )
+
+    contents.append(prompt)
+    tread_img = Image.open(io.BytesIO(tread_bytes)).convert("RGB")
+    tread_img.thumbnail((1280, 1280))
+    contents.append(tread_img)
+
+    if sidewall_bytes:
+        sw_img = Image.open(io.BytesIO(sidewall_bytes)).convert("RGB")
+        sw_img.thumbnail((1280, 1280))
+        contents.append(sw_img)
+
+    client = genai.Client(api_key=key)
+    last_err = "Unknown error"
+    for model_name in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+            )
+            parsed = json.loads(response.text or "{}")
+            if isinstance(parsed, dict) and "center_mm" in parsed:
+                raw_sz = parsed.get("size_raw")
+                if raw_sz:
+                    norm = parse_tyre_size(raw_sz)
+                    parsed["size"] = norm["canonical"] if norm.get("valid") else raw_sz
+                else:
+                    parsed["size"] = None
+                parsed["brand_tier"] = classify_brand_tier(parsed.get("brand_name", ""))
+                parsed["model_used"] = model_name
+                if not isinstance(parsed.get("fraud_flags"), list):
+                    parsed["fraud_flags"] = []
+                return parsed
+        except Exception as e:
+            last_err = str(e)
+            continue
+
+    return {"error": f"Vision analysis unavailable: {last_err}"}
+
+
+def inspect_tyre_image_with_gemini(image_bytes: bytes, api_key: str = "") -> dict:
+    """Backward-compatible single-photo wrapper for Streamlit app.py."""
+    return inspect_tyre_dual_pass(image_bytes, sidewall_bytes=None, api_key=api_key)
+
+
+# ==============================================================================
+# 4. AUTOMOTIVE DIAGNOSTICS, SAFETY RATING, CPCB EPR & VALUATION WATERFALL
+# ==============================================================================
+
 def compute_age_years(dot_week: int, dot_year: int) -> float:
-    """Calculates tyre age in years from DOT week (1-52) and 4-digit year."""
     now = datetime.now(timezone.utc)
     try:
         mfg_year = int(dot_year)
@@ -147,85 +813,121 @@ def age_multiplier(age_years: float) -> float:
     return 0.00
 
 
-def compute_image_quality_metrics(image_bytes: bytes) -> dict:
-    """Runs fast OpenCV sharpness & tread-groove edge density checks on smartphone photos."""
-    arr = np.frombuffer(image_bytes, np.uint8)
-    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if img is None:
-        return {"sharpness": 0.0, "groove_edge_density": 0.0, "photo_ok": False}
+def diagnose_wear_and_safety(
+    inner_mm: float,
+    center_mm: float,
+    outer_mm: float,
+    wear_class: str,
+    defect_class: str,
+    internal_check: str,
+    category: str,
+    oem_mm: float,
+    legal_mm: float,
+    age_years: float,
+) -> dict:
+    """Maps 3-zone tread profile to mechanical chassis/inflation faults + 4-zone safety status."""
+    min_mm = min(inner_mm, center_mm, outer_mm)
+    asymmetry = abs(inner_mm - outer_mm)
+    faults = []
 
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-    edges = cv2.Canny(gray, 60, 150)
-    groove_density = float(np.mean(edges > 0) * 100.0)
+    if defect_class == "Sidewall Bulge / Cut / Bead Damage" or internal_check == "Run-Flat Liner Damage / Cord Separation":
+        faults.append("Structural Carcass Failure — Unsafe for road use; scrap immediately.")
+    if wear_class == "Bald / Exposed Cords" or min_mm <= legal_mm:
+        faults.append("Tread At/Below Legal Limit — Severe aquaplaning & blowout hazard.")
+    if (inner_mm - center_mm) >= 0.6 and (outer_mm - center_mm) >= 0.6:
+        faults.append("Over-Inflation — Center tread worn faster than both shoulders; lower PSI to OEM spec.")
+    elif (center_mm - inner_mm) >= 0.6 and (center_mm - outer_mm) >= 0.6:
+        faults.append("Under-Inflation — Both shoulders worn faster than center; check pressure & valve leaks.")
+    if asymmetry >= 1.0:
+        side = "Inner" if inner_mm < outer_mm else "Outer"
+        faults.append(f"Wheel Alignment Fault ({side} Edge Wear) — Inspect camber/toe geometry & tie-rod ends.")
+    if wear_class == "Severe Uneven / Cupping / Feathering":
+        faults.append("Suspension / Damper Wear — Check shock absorbers, struts, bushings & wheel balance.")
+    if defect_class == "Minor Surface Weather Cracking" or age_years > 6.0:
+        faults.append("Elastomer Aging / Ozone Dry Rot — Rubber hardening reduces wet grip.")
+
+    if not faults:
+        faults.append("Normal Even Wear — Alignment, inflation, and suspension appear healthy.")
+
+    if (
+        defect_class == "Sidewall Bulge / Cut / Bead Damage"
+        or internal_check == "Run-Flat Liner Damage / Cord Separation"
+        or wear_class == "Bald / Exposed Cords"
+        or min_mm <= legal_mm
+        or age_years > 8.0
+    ):
+        safety_status = "Unsafe / Illegal"
+    elif min_mm < (legal_mm + 1.4):
+        safety_status = "Caution (Replace Soon)"
+    elif min_mm < (legal_mm + 3.4) or age_years > 5.5:
+        safety_status = "Monitor"
+    else:
+        safety_status = "Good"
+
+    rem_ratio = max(0.0, min(1.0, (min_mm - legal_mm) / max(0.5, oem_mm - legal_mm)))
+    if safety_status == "Unsafe / Illegal":
+        est_safe_km = 0
+    else:
+        base_km = EXPECTED_NEW_LIFE_KM.get(category, 45000)
+        est_safe_km = int(round((base_km * rem_ratio) / 500.0) * 500)
 
     return {
-        "sharpness": round(sharpness, 1),
-        "groove_edge_density": round(groove_density, 2),
-        "photo_ok": sharpness >= 45.0,
+        "primary_diagnosis": faults[0],
+        "all_diagnoses": faults,
+        "safety_status": safety_status,
+        "estimated_safe_km": est_safe_km,
     }
 
 
-def inspect_tyre_image_with_gemini(image_bytes: bytes, api_key: str = "") -> dict:
-    """Uses Gemini Vision (strict JSON) to read size, brand, DOT, tread depth, and defects."""
-    key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
-    if not key:
-        return {"error": "GEMINI_API_KEY missing."}
+def compute_cpcb_epr_module(weight_kg: float, quantity: int, route: str, scrap_rate: float) -> dict:
+    """
+    India CPCB Hazardous & Other Wastes (Amendment) Rules 2022/2024 (Schedule IX)
+    Waste Tyre EPR & Sustainability calculations.
+    """
+    total_mass = round(weight_kg * quantity, 2)
+    recoverable_rubber_kg = round(total_mass * 0.65, 2)
+    steel_cord_kg = round(total_mass * 0.18, 2)
 
-    pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    pil_img.thumbnail((1280, 1280))
+    if "Tier 1" in route:
+        epr_channel = "Direct Reuse (Extends Service Life — Zero Waste Generated)"
+        co2_saved_kg = round(total_mass * 3.1, 1)
+    elif "Tier 2" in route:
+        epr_channel = "CPCB-Registered Retreader (1-Year EPR Credit Eligible)"
+        co2_saved_kg = round(total_mass * 2.6, 1)
+    else:
+        epr_channel = "CPCB-Registered Crumb / Reclaimed Rubber / Pyrolysis Recycler"
+        co2_saved_kg = round(total_mass * 1.4, 1)
 
-    size_options = list(TYRE_SPECS.keys())
-    prompt = (
-        "You are an automotive tyre inspection expert analyzing a smartphone photo of a used tyre in India.\n"
-        "Inspect the tread grooves, wear indicator bars (TWI), wear evenness, sidewall cracks/bulges, and any visible sidewall text.\n"
-        f"Valid catalog sizes: {json.dumps(size_options)}\n"
-        f"Valid brand_tier values: {json.dumps(list(BRAND_MULTIPLIERS.keys()))}\n"
-        f"Valid wear_class values: {json.dumps(list(WEAR_MULTIPLIERS.keys()))}\n"
-        f"Valid defect_class values: {json.dumps(list(DEFECT_MULTIPLIERS.keys()))}\n\n"
-        "Return ONLY raw JSON with these exact keys:\n"
-        "{\n"
-        '  "size": "<best matching catalog size string or null if not visible>",\n'
-        '  "brand_name": "<brand name if visible else Unknown>",\n'
-        '  "brand_tier": "<one of the valid brand_tier values>",\n'
-        '  "dot_week": <integer 1-52 if visible else null>,\n'
-        '  "dot_year": <4-digit integer year if visible else null>,\n'
-        '  "inner_mm": <float estimated inner groove depth in mm>,\n'
-        '  "center_mm": <float estimated center groove depth in mm>,\n'
-        '  "outer_mm": <float estimated outer groove depth in mm>,\n'
-        '  "wear_class": "<one of the valid wear_class values>",\n'
-        '  "defect_class": "<one of the valid defect_class values>",\n'
-        '  "confidence": "<High | Medium | Low>",\n'
-        '  "inspection_notes": "<2 concise technical sentences explaining what you see>"\n'
-        "}"
-    )
+    illegal_disposal_penalty_inr = round(12500.0 + (8.40 * total_mass), 0)
 
-    client = genai.Client(api_key=key)
-    for model_name in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=[prompt, pil_img],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.2,
-                ),
-            )
-            parsed = json.loads(response.text or "{}")
-            if isinstance(parsed, dict) and "center_mm" in parsed:
-                parsed["model_used"] = model_name
-                return parsed
-        except Exception as e:
-            last_err = str(e)
-            continue
+    return {
+        "total_mass_kg": total_mass,
+        "recoverable_rubber_kg": recoverable_rubber_kg,
+        "steel_cord_kg": steel_cord_kg,
+        "epr_channel": epr_channel,
+        "co2_saved_kg": co2_saved_kg,
+        "illegal_disposal_penalty_inr": illegal_disposal_penalty_inr,
+        "scrap_floor_per_kg": scrap_rate,
+    }
 
-    return {"error": f"Vision analysis unavailable: {last_err}"}
+
+def get_set_multiplier(category: str, quantity: int) -> tuple[float, str]:
+    """Applies realistic Indian dealer axle-matching pricing (exempts 2-wheelers which fit staggered single tyres)."""
+    if category in SINGLE_AXLE_CATEGORIES:
+        return 1.00, "Standard Single-Fitment Segment (1.00x)"
+    if quantity >= 4:
+        return 1.12, "Matched Full Set of 4 Bonus (+12%)"
+    if quantity == 2:
+        return 1.05, "Matched Axle Pair Bonus (+5%)"
+    if quantity == 3:
+        return 0.96, "Odd Set of 3 Adjustment (-4%)"
+    return 0.88, "Single Orphan Tyre Discount (-12%)"
 
 
 def train_residual_ml_model(supabase_url: str = "", supabase_key: str = "") -> dict:
     """
-    Loop 2 (Continuous Learning): Fetches logged dealer quotes from Supabase trade_in_feedback
-    and trains a regularized Ridge regressor on (actual_dealer_quote - base_formula_quote).
+    Continuous Learning Loop: Fetches logged dealer quotes from Supabase trade_in_feedback
+    and trains a regularized Ridge residual corrector.
     """
     url = (supabase_url or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
     key = (supabase_key or os.getenv("SUPABASE_KEY", "")).strip()
@@ -246,10 +948,10 @@ def train_residual_ml_model(supabase_url: str = "", supabase_key: str = "") -> d
 
         X, y = [], []
         for r in rows:
-            size = r.get("size")
-            if size not in TYRE_SPECS:
-                continue
-            cat, _, oem_mm, legal_mm, _, _ = TYRE_SPECS[size]
+            cat = r.get("category") or "Passenger Car"
+            parsed = parse_tyre_size(r.get("size") or "")
+            spec = infer_specs_from_geometry(parsed, hint_category=cat)
+            oem_mm, legal_mm = spec["oem_mm"], spec["legal_mm"]
             depths = [
                 float(r.get("inner_mm") or legal_mm),
                 float(r.get("center_mm") or legal_mm),
@@ -259,7 +961,7 @@ def train_residual_ml_model(supabase_url: str = "", supabase_key: str = "") -> d
             age = compute_age_years(r.get("dot_week") or 26, r.get("dot_year") or 2023)
             base_q = float(r.get("base_formula_quote") or 0.0)
             actual_q = float(r.get("actual_dealer_quote") or 0.0)
-            X.append([CATEGORY_CODE.get(cat, 1.0), rem_ratio, age, base_q / 1000.0])
+            X.append([CATEGORY_CODE.get(cat, 1.5), rem_ratio, age, base_q / 1000.0])
             y.append(actual_q - base_q)
 
         if len(X) < 10:
@@ -293,20 +995,55 @@ def evaluate_tyre_worth(
     internal_check: str,
     market_df: pd.DataFrame,
     ml_state: dict | None = None,
+    catalog: dict[str, dict] | None = None,
+    quantity: int = 1,
+    brand_model: str = "",
+    hint_category: str | None = None,
+    tread_type: str = "H/T",
+    scale_calibrated: bool = False,
+    ai_confidence: str = "Medium",
+    fraud_flags: list[str] | None = None,
+    photo_metrics: dict | None = None,
+    api_key: str = "",
+    supabase_url: str = "",
+    supabase_key: str = "",
+    auto_register: bool = True,
 ) -> dict:
-    """Computes the 3-Tier Circular Routing Valuation + optional ML residual adjustment."""
-    cat, fallback_mrp, oem_mm, legal_mm, weight_kg, retread_ok = TYRE_SPECS[size]
+    """
+    Universal 3-Tier Circular Valuation + Chassis Diagnostics + Negotiation Band
+    + Explainable Waterfall + Anti-Fraud Flags + CPCB EPR Sustainability Module.
+    """
+    active_catalog = catalog if catalog is not None else {
+        sz: {
+            "size": sz, "category": c, "vehicle_examples": c,
+            "base_mrp": m, "oem_mm": o, "legal_mm": l, "weight_kg": w, "retread_eligible": r,
+        }
+        for sz, (c, m, o, l, w, r) in TYRE_SPECS.items()
+    }
 
-    match = market_df[market_df["size"] == size]
-    if not match.empty:
-        row = match.iloc[0]
-        live_mrp = float(row.get("live_7d_median_mrp") or row.get("daily_mrp") or fallback_mrp)
-        scrap_rate = float(row.get("scrap_rate_inr_kg") or 28.0)
-        price_source = str(row.get("price_source") or "Catalog_Baseline")
-        snapshot_date = str(row.get("snapshot_date") or "")
-    else:
-        live_mrp, scrap_rate, price_source, snapshot_date = float(fallback_mrp), 28.0, "Catalog_Baseline", ""
+    resolved = resolve_tyre_size(
+        raw_size=size,
+        catalog=active_catalog,
+        market_df=market_df,
+        brand_model=brand_model,
+        hint_category=hint_category,
+        tread_type=tread_type,
+        api_key=api_key,
+        supabase_url=supabase_url,
+        supabase_key=supabase_key,
+        auto_register=auto_register,
+    )
 
+    canonical_size = resolved["size"]
+    cat = resolved["category"]
+    live_mrp = resolved["live_mrp"]
+    oem_mm = resolved["oem_mm"]
+    legal_mm = resolved["legal_mm"]
+    weight_kg = resolved["weight_kg"]
+    retread_ok = resolved["retread_eligible"]
+    scrap_rate = resolved["scrap_rate_inr_kg"]
+
+    qty = max(1, min(12, int(quantity)))
     min_mm = min(inner_mm, center_mm, outer_mm)
     avg_mm = (inner_mm + center_mm + outer_mm) / 3.0
     effective_mm = 0.60 * min_mm + 0.40 * avg_mm
@@ -318,64 +1055,135 @@ def evaluate_tyre_worth(
     w_mult = WEAR_MULTIPLIERS.get(wear_class, 1.0)
     d_mult = DEFECT_MULTIPLIERS.get(defect_class, 1.0)
     i_mult = INTERNAL_MULTIPLIERS.get(internal_check, 1.0)
+    set_mult, set_label = get_set_multiplier(cat, qty)
 
     casing_intact = (d_mult > 0.0) and (i_mult > 0.0)
 
-    # Tier 1: Direct Resale Trade-In Value
+    waterfall = []
     if casing_intact and w_mult > 0.0 and a_mult > 0.0 and min_mm >= (legal_mm + 0.8):
-        tier1_resale = round(live_mrp * 0.48 * (rem_life_pct ** 1.15) * b_mult * a_mult * w_mult * d_mult * i_mult, 0)
+        s0 = live_mrp
+        s1 = s0 * 0.48
+        s2 = s1 * (rem_life_pct ** 1.15)
+        s3 = s2 * b_mult
+        s4 = s3 * a_mult
+        s5 = s4 * w_mult * d_mult * i_mult
+        s6 = s5 * set_mult
+        tier1_resale = round(s6, 0)
+        waterfall = [
+            {"label": "Live New Retail MRP (Single)", "delta": round(s0, 0), "running": round(s0, 0)},
+            {"label": "Used Dealer Resale Ceiling (48%)", "delta": round(s1 - s0, 0), "running": round(s1, 0)},
+            {"label": f"Tread Wear ({round(rem_life_pct * 100, 1)}% remaining)", "delta": round(s2 - s1, 0), "running": round(s2, 0)},
+            {"label": "Brand Tier Adjustment", "delta": round(s3 - s2, 0), "running": round(s3, 0)},
+            {"label": f"DOT Age Depreciation ({age_yrs} yrs)", "delta": round(s4 - s3, 0), "running": round(s4, 0)},
+            {"label": "Wear, Defects & Liner Deductions", "delta": round(s5 - s4, 0), "running": round(s5, 0)},
+            {"label": set_label, "delta": round(s6 - s5, 0), "running": round(s6, 0)},
+        ]
     else:
         tier1_resale = 0.0
 
-    # Tier 2: Retread Casing Value (Heavy SUV & Commercial casings only)
     if retread_ok and casing_intact and age_yrs <= 7.0:
         tier2_retread = round(live_mrp * 0.20 * b_mult * max(0.50, a_mult), 0)
     else:
         tier2_retread = 0.0
 
-    # Tier 3: Scrap / Crumb Rubber Floor (~65% recoverable elastomer mass)
     tier3_scrap = round(weight_kg * 0.65 * scrap_rate, 0)
 
-    # Circular Routing Selection
     if tier1_resale >= max(tier2_retread, tier3_scrap) and tier1_resale > 0:
         route = "Tier 1: Direct Resale"
         base_quote = tier1_resale
     elif tier2_retread >= tier3_scrap and tier2_retread > 0:
         route = "Tier 2: Retread Casing"
         base_quote = tier2_retread
+        waterfall = [
+            {"label": "Live New Retail MRP", "delta": round(live_mrp, 0), "running": round(live_mrp, 0)},
+            {"label": "Commercial Casing Retread Rate (~20% x Brand x Age)", "delta": round(tier2_retread - live_mrp, 0), "running": round(tier2_retread, 0)},
+        ]
     else:
         route = "Tier 3: Scrap / Pyrolysis Recycling"
         base_quote = tier3_scrap
+        waterfall = [
+            {"label": f"Recoverable Rubber ({round(weight_kg * 0.65, 2)} kg x ₹{scrap_rate}/kg)", "delta": round(tier3_scrap, 0), "running": round(tier3_scrap, 0)},
+        ]
 
-    # Continuous ML Residual Adjustment (activates automatically at >=10 real dealer quotes)
     ml_residual = 0.0
     if ml_state and ml_state.get("active") and ml_state.get("model") is not None:
-        feats = np.array([[CATEGORY_CODE.get(cat, 1.0), rem_life_pct, age_yrs, base_quote / 1000.0]])
+        feats = np.array([[CATEGORY_CODE.get(cat, 1.5), rem_life_pct, age_yrs, base_quote / 1000.0]])
         raw_res = float(ml_state["model"].predict(feats)[0])
         max_shift = base_quote * 0.30
         ml_residual = round(float(np.clip(raw_res, -max_shift, max_shift)), 0)
+        if ml_residual != 0:
+            waterfall.append({
+                "label": "ML Local Dealer Calibration",
+                "delta": ml_residual,
+                "running": round(max(tier3_scrap, base_quote + ml_residual), 0),
+            })
 
-    final_quote = round(max(tier3_scrap, base_quote + ml_residual), 0)
+    final_single = round(max(tier3_scrap, base_quote + ml_residual), 0)
+    final_total = round(final_single * qty, 0)
+
+    spread = 0.11
+    if resolved["price_source"] == "AI_Verified_Web":
+        spread -= 0.02
+    if scale_calibrated:
+        spread -= 0.025
+    if str(ai_confidence).lower().startswith("high"):
+        spread -= 0.015
+    if ml_state and ml_state.get("active"):
+        spread -= 0.015
+    if resolved["auto_discovered"]:
+        spread += 0.03
+    spread = max(0.05, min(0.18, spread))
+
+    low_single = round(max(tier3_scrap, final_single * (1.0 - spread)), 0)
+    high_single = round(final_single * (1.0 + spread * 0.85), 0)
+
+    diagnostics = diagnose_wear_and_safety(
+        inner_mm, center_mm, outer_mm, wear_class, defect_class, internal_check,
+        cat, oem_mm, legal_mm, age_yrs,
+    )
+
+    combined_fraud = list(fraud_flags or [])
+    if photo_metrics and photo_metrics.get("shine_warning"):
+        flag = "High Specular Gloss Detected (Possible Silicone Tyre Shine Masking Dry Rot)"
+        if flag not in combined_fraud:
+            combined_fraud.append(flag)
+    if age_yrs > 7.5 and defect_class == "None" and min_mm > (oem_mm * 0.65):
+        combined_fraud.append("Aged Casing with High Tread (Check for Old Stock / Retread / Regrooving)")
+
+    epr_info = compute_cpcb_epr_module(weight_kg, qty, route, scrap_rate)
 
     return {
-        "size": size,
+        "size": canonical_size,
         "category": cat,
+        "vehicle_examples": resolved["vehicle_examples"],
+        "auto_discovered": resolved["auto_discovered"],
         "live_mrp": live_mrp,
-        "price_source": price_source,
-        "snapshot_date": snapshot_date,
+        "price_source": resolved["price_source"],
+        "snapshot_date": resolved["snapshot_date"],
         "scrap_rate_inr_kg": scrap_rate,
         "oem_mm": oem_mm,
         "legal_mm": legal_mm,
+        "weight_kg": weight_kg,
         "min_mm": round(min_mm, 2),
         "rem_life_pct": round(rem_life_pct * 100.0, 1),
         "age_years": age_yrs,
+        "quantity": qty,
+        "set_multiplier": set_mult,
+        "set_label": set_label,
         "tier1_resale": tier1_resale,
         "tier2_retread": tier2_retread,
         "tier3_scrap": tier3_scrap,
         "recommended_route": route,
         "base_formula_quote": base_quote,
         "ml_residual": ml_residual,
-        "final_predicted_quote": final_quote,
+        "final_predicted_quote": final_single,
+        "final_total_quote": final_total,
+        "negotiation_range_single": [low_single, high_single],
+        "negotiation_range_total": [round(low_single * qty, 0), round(high_single * qty, 0)],
+        "waterfall": waterfall,
+        "diagnostics": diagnostics,
+        "fraud_flags": combined_fraud,
+        "epr": epr_info,
     }
 
 
@@ -393,4 +1201,4 @@ def log_feedback_to_supabase(record: dict, supabase_url: str = "", supabase_key:
             return True, "Logged to Supabase trade_in_feedback."
         return False, f"HTTP {resp.status_code}: {resp.text[:180]}"
     except Exception as e:
-        return False, str(e)
+        return False, str(e)    
