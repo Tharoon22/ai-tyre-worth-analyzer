@@ -192,6 +192,48 @@ def verify_prices_with_gemini(scraped_data: dict, catalog_items: list) -> dict:
     return {}
 
 
+def sync_to_supabase(live_rows: list[dict]):
+    """Upserts today's 21 market snapshots into Supabase PostgreSQL."""
+    supabase_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    supabase_key = os.getenv("SUPABASE_KEY", "").strip()
+    if not supabase_url or not supabase_key:
+        print("[WARN] SUPABASE_URL or SUPABASE_KEY not set; skipping cloud sync.")
+        return
+
+    payload = [
+        {
+            "snapshot_date": r["date"],
+            "size": r["size"],
+            "category": r["category"],
+            "daily_mrp": r["daily_mrp"],
+            "live_7d_median_mrp": r["live_7d_median_mrp"],
+            "price_source": r["price_source"],
+            "rss4_inr_kg": r["rss4_inr_kg"],
+            "scrap_rate_inr_kg": r["scrap_rate_inr_kg"],
+        }
+        for r in live_rows
+    ]
+
+    headers = {
+        "apikey": supabase_key,
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates",
+    }
+    # Legacy JWT service_role keys also accept Authorization Bearer; new sb_secret_ keys use apikey only
+    if not supabase_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {supabase_key}"
+
+    endpoint = f"{supabase_url}/rest/v1/daily_market_snapshots?on_conflict=snapshot_date,size"
+    try:
+        resp = requests.post(endpoint, headers=headers, json=payload, timeout=20)
+        if resp.status_code in (200, 201):
+            print(f"[OK] Synced {len(payload)} rows to Supabase daily_market_snapshots.")
+        else:
+            print(f"[WARN] Supabase sync returned HTTP {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        print(f"[WARN] Supabase sync failed: {e}")
+
+
 def run():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rss4_rate, scrap_rate = fetch_rss4_and_scrap_rate()
@@ -257,6 +299,9 @@ def run():
 
     pd.DataFrame(live_rows).to_csv(LIVE_OUTPUT_FILE, index=False)
     print(f"[OK] Updated {LIVE_OUTPUT_FILE} for {today} | Scrap: ₹{scrap_rate}/kg")
+
+    # Step 3: Push today's snapshot to Supabase cloud database
+    sync_to_supabase(live_rows)
 
 
 if __name__ == "__main__":
