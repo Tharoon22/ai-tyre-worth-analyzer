@@ -72,6 +72,7 @@
     .inv-sub-btn { flex: 1 1 110px; }
 
     .card {
+      position: relative;
       background: var(--surface); border: 1px solid var(--border);
       border-radius: var(--radius); padding: 14px; margin-bottom: 14px;
     }
@@ -83,26 +84,74 @@
 
     button { font-family: inherit; cursor: pointer; }
     .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
       padding: 9px 13px; border-radius: 10px; border: 1px solid var(--border);
       background: #0f172a; color: var(--text); font-weight: 600; font-size: 0.85rem;
     }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #0b1220; border-color: var(--accent); }
     .btn-green { background: var(--green); color: #052e16; border-color: var(--green); }
+    .btn-locked { background: #166534; color: #dcfce7; border-color: #22c55e; opacity: 0.9 !important; }
     .btn-amber { background: var(--amber); color: #1c1917; border-color: var(--amber); }
     .btn-danger { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: #991b1b; }
     .btn-full { width: 100%; }
     .btn-sm { padding: 6px 10px; font-size: 0.76rem; }
 
+    /* ==================== LOADING SPINNERS & AREA OVERLAYS ==================== */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes shimmerSlide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(260%); }
+    }
+    .spinner {
+      display: inline-block; width: 16px; height: 16px;
+      border: 2.5px solid rgba(248,250,252,0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%; animation: spin 0.75s linear infinite;
+      vertical-align: middle; flex-shrink: 0;
+    }
+    .spinner-lg {
+      width: 34px; height: 34px; border-width: 3.5px;
+      border-color: rgba(56,189,248,0.22); border-top-color: var(--accent);
+    }
+    .spinner-dark {
+      border-color: rgba(11,18,32,0.25); border-top-color: #0b1220;
+    }
+    .loading-overlay {
+      position: absolute; inset: 0; z-index: 25;
+      background: rgba(11,18,32,0.82);
+      backdrop-filter: blur(2px);
+      border-radius: var(--radius);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; padding: 20px; text-align: center;
+    }
+    .loading-overlay .lo-title { font-weight: 700; font-size: 0.92rem; color: #f8fafc; }
+    .loading-overlay .lo-sub { font-size: 0.78rem; color: #94a3b8; max-width: 320px; }
+    .loading-bar {
+      width: 180px; height: 5px; border-radius: 999px;
+      background: rgba(148,163,184,0.2); overflow: hidden;
+    }
+    .loading-bar::after {
+      content: ""; display: block; width: 42%; height: 100%;
+      background: var(--accent); border-radius: 999px;
+      animation: shimmerSlide 1.15s ease-in-out infinite;
+    }
+    .inline-loader {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 0.82rem; color: #7dd3fc;
+    }
+
+    /* Uppercase visual hint ONLY on technical/code inputs */
+    input[data-caps="upper"] { text-transform: uppercase; }
+    input.needs-check {
+      border-color: var(--amber) !important;
+      box-shadow: 0 0 0 2px rgba(245,158,11,0.35);
+    }
+
     /* 2D Top-View Vehicle Map */
     .veh-map-box {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px;
-      margin-bottom: 10px;
-      overflow-x: auto;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px; margin-bottom: 10px; overflow-x: auto;
     }
     .veh-map-header {
       display: flex; justify-content: space-between; align-items: center;
@@ -115,13 +164,10 @@
     }
     .multi-controls .btn { padding: 5px 9px; font-size: 0.75rem; }
 
-    .loose-tray {
-      display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0;
-    }
+    .loose-tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
     .loose-chip {
       padding: 10px 14px; border-radius: 10px; border: 2px solid var(--border);
-      background: #0f172a; color: var(--text); font-weight: 600; font-size: 0.84rem;
-      cursor: pointer;
+      background: #0f172a; color: var(--text); font-weight: 600; font-size: 0.84rem; cursor: pointer;
     }
     .loose-chip.active { border-color: var(--accent); }
     .loose-chip.good { border-color: var(--green); background: rgba(34,197,94,0.14); }
@@ -176,6 +222,7 @@
       background: rgba(2,6,23,0.86); border: 1px solid rgba(148,163,184,0.3);
       border-radius: 10px; padding: 8px 10px; font-size: 0.8rem;
       text-align: center; color: #f8fafc;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
     }
     .cam-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
     .cam-controls .btn { flex: 1 1 105px; }
@@ -207,7 +254,7 @@
     }
 
     label { display: block; font-size: 0.76rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
-    input[type="text"], input[type="number"], select, input[type="file"] {
+    input[type="text"], input[type="tel"], input[type="number"], select, input[type="file"] {
       width: 100%; padding: 8px 10px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--surface-2);
       color: var(--text); font-size: 0.88rem; font-family: inherit;
@@ -263,9 +310,9 @@
     .diag-list li { margin-bottom: 3px; }
     .table-scroll { overflow-x: auto; max-height: 460px; overflow-y: auto; }
 
-    /* Modal for Customer Copy vs Dealer Copy Print Choice */
+    /* Modals */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2,6,23,0.78);
+      position: fixed; inset: 0; background: rgba(2,6,23,0.8);
       display: flex; align-items: center; justify-content: center;
       padding: 16px; z-index: 999;
     }
@@ -346,7 +393,7 @@
     </header>
 
     <div class="status-bar">
-      <div id="mlStatusPill" class="pill info">Loading cloud database...</div>
+      <div id="mlStatusPill" class="pill info"><span class="spinner" style="width:11px;height:11px;border-width:2px;"></span> Connecting to cloud...</div>
       <div id="catalogPill" class="pill">195+ Sizes</div>
     </div>
 
@@ -376,7 +423,6 @@
           <button class="veh-btn" data-veh="LOOSE">Loose Wheel</button>
         </div>
 
-        <!-- Dynamic Axle Controls for >4 Wheels -->
         <div id="multiAxleControls" class="multi-controls hidden">
           <button class="btn" id="btnPreset6W">6W</button>
           <button class="btn" id="btnPreset10W">10W</button>
@@ -389,13 +435,11 @@
           <button class="btn" id="btnRemRearAxle">- Rear</button>
         </div>
 
-        <!-- 4W Optional Spare Toggle -->
         <div id="spareToggleRow" class="toggle-row" style="margin-bottom:8px;">
           <span><strong>Include Spare Wheel on 4-Wheeler Map</strong></span>
           <input type="checkbox" id="spareToggle" />
         </div>
 
-        <!-- 2D Interactive Top-View Vehicle Map (Front Facing LEFT) -->
         <div id="vehicleMapBox" class="veh-map-box">
           <div class="veh-map-header">
             <span><strong>◀ FRONT OF VEHICLE (LEFT)</strong> | Tap any tyre to open camera</span>
@@ -404,7 +448,6 @@
           <div id="vehicleSvgWrap"></div>
         </div>
 
-        <!-- Loose Wheel Tray (shown when LOOSE selected) -->
         <div id="looseWheelBox" class="veh-map-box hidden">
           <div class="veh-map-header">
             <span><strong>Off-Vehicle Loose Tyres</strong> — Tap a tyre slot to scan</span>
@@ -413,7 +456,6 @@
           <div id="looseTray" class="loose-tray"></div>
         </div>
 
-        <!-- Global Default Customer Request (Can Override Per Wheel) -->
         <label style="margin-top:6px;">Customer Default Requirement (Overridable per wheel tab below)</label>
         <div class="intent-grid">
           <button class="intent-btn active" data-intent="NEW">New Tyre Exchange</button>
@@ -424,6 +466,13 @@
 
       <!-- STEP 2: ACTIVE WHEEL CAMERA SCANNER / UPLOAD -->
       <div class="card hidden" id="scannerCard">
+        <div id="scannerLoadingOverlay" class="loading-overlay hidden">
+          <div class="spinner spinner-lg"></div>
+          <div class="lo-title" id="scannerLoaderTitle">Analyzing Tyre with AI Vision...</div>
+          <div class="lo-sub" id="scannerLoaderSub">Enhancing sidewall rubber contrast (CLAHE) &amp; measuring 3-zone groove depths</div>
+          <div class="loading-bar"></div>
+        </div>
+
         <h2>
           <span id="scannerTitle">Scanning Wheel: --</span>
           <span class="pill info" id="scanStateBadge">Ready</span>
@@ -490,7 +539,6 @@
 
         <div id="aiInspectionBox" class="alert info hidden" style="margin-top:8px;"></div>
 
-        <!-- Post-Scan Decision Banner: Scan Another Wheel OR Complete Scan -->
         <div id="postScanPrompt" class="alert success hidden" style="margin-top:8px;margin-bottom:0;">
           <div style="font-weight:700;margin-bottom:6px;" id="postScanPromptText">Wheel scanned!</div>
           <div class="grid-2">
@@ -500,8 +548,15 @@
         </div>
       </div>
 
-      <!-- STEP 3: PER-WHEEL INDEPENDENT TABS (SPECS, STOCK PICKER, DIAGNOSTICS) -->
+      <!-- STEP 3: PER-WHEEL INDEPENDENT TABS -->
       <div class="card hidden" id="wheelTabsCard">
+        <div id="wheelLoadingOverlay" class="loading-overlay hidden">
+          <div class="spinner spinner-lg"></div>
+          <div class="lo-title" id="wheelLoaderTitle">Calculating Valuation &amp; Checking Stock...</div>
+          <div class="lo-sub">Fetching live market MRP, running 3-Gate intake filter &amp; matching exact shop inventory</div>
+          <div class="loading-bar"></div>
+        </div>
+
         <h2>
           <span>2. Scanned Wheels (Independent Tabs)</span>
           <button class="btn btn-sm btn-danger" id="btnRemoveWheel">Remove Tab</button>
@@ -509,7 +564,6 @@
 
         <div id="wheelTabsBar" class="wheel-tabs"></div>
 
-        <!-- Per-Wheel Intent Override -->
         <div class="grid-2" style="margin-bottom:8px;">
           <div class="field">
             <label for="wheelIntentOverride">Action for This Wheel (Override)</label>
@@ -530,14 +584,13 @@
         <div id="intakeStatusBanner" class="alert info"></div>
         <div id="fraudAlertBox" class="alert danger hidden"></div>
 
-        <!-- REPLACEMENT PICKER (NEW SKU OR EXACT-SIZE USED STOCK) -->
+        <!-- REPLACEMENT PICKER -->
         <div id="replacementBox" class="chart-box" style="margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <strong id="replacementBoxTitle" style="font-size:0.86rem;">Replacement Selection</strong>
             <button class="btn btn-sm" id="btnRecheckStock">Check Exact Stock</button>
           </div>
 
-          <!-- New Tyre Replacement Picker -->
           <div id="newRepPane">
             <div class="field">
               <label for="newSkuSelect">Select Brand-New Tyre from Shop Stock (Exact Size)</label>
@@ -545,8 +598,8 @@
             </div>
             <div class="grid-2">
               <div class="field">
-                <label for="newRepLabel">Replacement Brand &amp; Model (on Bill)</label>
-                <input type="text" id="newRepLabel" placeholder="e.g. MRF ZVTV / Michelin Primacy 4" />
+                <label for="newRepLabel">Replacement Brand &amp; Model (Auto-CAPS)</label>
+                <input type="text" id="newRepLabel" data-caps="upper" placeholder="E.G. MRF ZVTV / MICHELIN PRIMACY 4" />
               </div>
               <div class="field">
                 <label for="newRepPrice">Counter Selling Price (₹)</label>
@@ -555,7 +608,6 @@
             </div>
           </div>
 
-          <!-- Used Tyre Replacement Picker -->
           <div id="usedRepPane" class="hidden">
             <div class="grid-2" style="margin-bottom:8px;">
               <div class="field" style="margin-bottom:0;">
@@ -581,12 +633,12 @@
         <h3>Scanned Tyre Specs &amp; 3-Zone Measurements</h3>
         <div class="grid-2">
           <div class="field">
-            <label for="sizeInput">Tyre Size (Exact ISO / Any Size)</label>
-            <input type="text" id="sizeInput" list="sizeDatalist" placeholder="e.g. 185/65 R15, 100/80-17, 295/80 R22.5" />
+            <label for="sizeInput">Tyre Size (Auto-CAPS — Exact ISO / Any Size)</label>
+            <input type="text" id="sizeInput" data-caps="upper" list="sizeDatalist" placeholder="E.G. 185/65 R15, 100/80-17, 295/80 R22.5" />
           </div>
           <div class="field">
-            <label for="brandModelInput">Scanned Brand &amp; Model</label>
-            <input type="text" id="brandModelInput" placeholder="e.g. MRF ZVTV" />
+            <label for="brandModelInput">Scanned Brand &amp; Model (Auto-CAPS)</label>
+            <input type="text" id="brandModelInput" data-caps="upper" placeholder="E.G. MRF ZVTV" />
           </div>
         </div>
 
@@ -636,7 +688,6 @@
 
         <button class="btn btn-primary btn-full" id="btnRecalcWheel">Update Valuation &amp; Stock Check for This Wheel</button>
 
-        <!-- Per-Wheel KPIs, Diagnostics & Waterfall -->
         <div id="wheelMetricsArea" style="margin-top:12px;">
           <div class="kpi-grid">
             <div class="kpi">
@@ -670,6 +721,13 @@
 
       <!-- STEP 4: FINAL CONSOLIDATED BILLING & DUAL A4 PRINT -->
       <div class="card hidden" id="billingCard">
+        <div id="billLoadingOverlay" class="loading-overlay hidden">
+          <div class="spinner spinner-lg"></div>
+          <div class="lo-title">Finalizing Bill &amp; Updating Shop Inventory...</div>
+          <div class="lo-sub">Saving bill to Supabase, tagging incoming trade-ins &amp; deducting outgoing stock</div>
+          <div class="loading-bar"></div>
+        </div>
+
         <h2>
           <span>3. Final Consolidated Bill &amp; Inventory Settlement</span>
           <span class="pill ok" id="billStatusPill">Draft Estimate</span>
@@ -677,22 +735,22 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="shopNameInput">Shop / Dealer Name (Saved on Device)</label>
+            <label for="shopNameInput">Shop / Dealer Name (Natural Case — Saved on Device)</label>
             <input type="text" id="shopNameInput" placeholder="e.g. Sri Murugan Tyre Works, Chennai" />
           </div>
           <div class="field">
-            <label for="vehicleRegInput">Vehicle Reg No. (Optional)</label>
-            <input type="text" id="vehicleRegInput" placeholder="e.g. TN 09 CX 4421" />
+            <label for="vehicleRegInput">Vehicle Reg No. (Auto-CAPS)</label>
+            <input type="text" id="vehicleRegInput" data-caps="upper" placeholder="E.G. TN 09 CX 4421" />
           </div>
         </div>
         <div class="grid-2">
           <div class="field">
-            <label for="custNameInput">Customer Name (Optional)</label>
-            <input type="text" id="custNameInput" placeholder="Customer Name" />
+            <label for="custNameInput">Customer Name (Natural Case — Optional)</label>
+            <input type="text" id="custNameInput" placeholder="e.g. Karthik R." />
           </div>
           <div class="field">
             <label for="custPhoneInput">Customer Phone (Optional)</label>
-            <input type="text" id="custPhoneInput" placeholder="10-digit mobile" />
+            <input type="tel" id="custPhoneInput" placeholder="10-digit mobile" />
           </div>
         </div>
 
@@ -736,24 +794,33 @@
           <button class="btn btn-green" id="btnFinalizeBill">Finalize Bill &amp; Update Inventory</button>
           <button class="btn btn-primary" id="btnOpenPrintModal">Print / Save A4 Bill (Choose Copy)</button>
         </div>
+
+        <button class="btn btn-full hidden" id="btnStartNextJob" style="margin-top:8px;border-color:var(--accent);color:var(--accent);">
+          Close This Bill &amp; Start Next Vehicle
+        </button>
       </div>
     </section>
 
     <!-- ===================== TAB 2: UNIFIED SHOP INVENTORY ===================== -->
     <section id="tab-inventory" class="hidden">
-      <div class="card">
+      <div class="card" id="inventoryCard">
+        <div id="invLoadingOverlay" class="loading-overlay hidden">
+          <div class="spinner spinner-lg"></div>
+          <div class="lo-title">Loading Shop Inventory &amp; Running Shelf-Life Sweeper...</div>
+          <div class="loading-bar"></div>
+        </div>
+
         <h2>
           <span>Unified Shop Inventory &amp; Walk-In Stock Lookup</span>
           <span class="pill info" id="invSweepPill">Auto-Sweeper Active</span>
         </h2>
 
-        <!-- Instant Walk-In Customer Exact-Size Search -->
         <div class="chart-box" style="margin-bottom:12px;">
           <strong style="font-size:0.86rem;">Instant Exact-Size Stock Search (Walk-In Customer)</strong>
           <div class="grid-3" style="margin-top:8px;">
             <div class="field" style="margin-bottom:0;">
-              <label for="invSearchSize">Exact Tyre Size</label>
-              <input type="text" id="invSearchSize" list="sizeDatalist" placeholder="e.g. 185/65 R15" />
+              <label for="invSearchSize">Exact Tyre Size (Auto-CAPS)</label>
+              <input type="text" id="invSearchSize" data-caps="upper" list="sizeDatalist" placeholder="E.G. 185/65 R15" />
             </div>
             <div class="field" style="margin-bottom:0;">
               <label for="invSearchMinTread">Min Used Tread %</label>
@@ -780,14 +847,13 @@
           <button class="inv-sub-btn" data-inv="BILLS">Recent Bills</button>
         </div>
 
-        <!-- NEW TYRE STOCK PANE -->
         <div id="invPaneNew">
           <div class="chart-box" style="margin-bottom:10px;">
             <strong style="font-size:0.84rem;">+ Receive Brand-New Stock Into Inventory</strong>
             <div class="grid-4" style="margin-top:8px;">
-              <div class="field"><label>Size *</label><input type="text" id="rnSize" list="sizeDatalist" placeholder="185/65 R15" /></div>
-              <div class="field"><label>Brand *</label><input type="text" id="rnBrand" placeholder="MRF, Michelin" /></div>
-              <div class="field"><label>Model</label><input type="text" id="rnModel" placeholder="ZVTV, Primacy 4" /></div>
+              <div class="field"><label>Size * (CAPS)</label><input type="text" id="rnSize" data-caps="upper" list="sizeDatalist" placeholder="185/65 R15" /></div>
+              <div class="field"><label>Brand * (CAPS)</label><input type="text" id="rnBrand" data-caps="upper" placeholder="MRF, MICHELIN" /></div>
+              <div class="field"><label>Model (CAPS)</label><input type="text" id="rnModel" data-caps="upper" placeholder="ZVTV, PRIMACY 4" /></div>
               <div class="field"><label>Qty Add *</label><input type="number" id="rnQty" min="1" value="4" /></div>
               <div class="field"><label>Dealer Cost ₹</label><input type="number" id="rnCost" min="0" step="50" value="4800" /></div>
               <div class="field"><label>Counter Price ₹ *</label><input type="number" id="rnSell" min="0" step="50" value="5900" /></div>
@@ -817,7 +883,6 @@
           </div>
         </div>
 
-        <!-- USED / RETREAD / SCRAP STOCK PANE -->
         <div id="invPaneUsed" class="hidden">
           <div class="table-scroll">
             <table>
@@ -836,7 +901,6 @@
           </div>
         </div>
 
-        <!-- RECENT BILLS PANE -->
         <div id="invPaneBills" class="hidden">
           <div class="table-scroll">
             <table>
@@ -860,6 +924,12 @@
     <!-- ===================== TAB 3: LIVE MARKET FEED ===================== -->
     <section id="tab-market" class="hidden">
       <div class="card">
+        <div id="marketLoadingOverlay" class="loading-overlay hidden">
+          <div class="spinner spinner-lg"></div>
+          <div class="lo-title">Loading Live Market Snapshots...</div>
+          <div class="loading-bar"></div>
+        </div>
+
         <h2>
           <span>Live Supabase Market Snapshots</span>
           <span class="pill" id="marketCountPill">0 rows</span>
@@ -881,6 +951,12 @@
     <!-- ===================== TAB 4: ACCURACY & ML VALIDATION ===================== -->
     <section id="tab-analytics" class="hidden">
       <div class="card">
+        <div id="analyticsLoadingOverlay" class="loading-overlay hidden">
+          <div class="spinner spinner-lg"></div>
+          <div class="lo-title">Computing 5-Fold CV &amp; Validation Metrics...</div>
+          <div class="loading-bar"></div>
+        </div>
+
         <h2>
           <span>5-Fold Cross-Validation ML Gate</span>
           <span class="pill info" id="anGateBadge">Checking...</span>
@@ -995,9 +1071,21 @@
     </div>
   </div>
 
+  <!-- ===================== POST-PRINT CLOSE & NEXT VEHICLE MODAL ===================== -->
+  <div id="nextJobModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>Finished With This Vehicle?</h3>
+      <p id="nextJobModalText">Can we close this job and clear the screen to move on to the next vehicle? (Saved bills can always be reprinted from Shop Inventory → Recent Bills.)</p>
+      <div style="display:grid;gap:8px;">
+        <button class="btn btn-green btn-full" id="btnConfirmNextJob">Yes — Close &amp; Start Next Vehicle</button>
+        <button class="btn btn-primary btn-full" id="btnStayOnJob">No — Stay Here (Print Other Copy)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== PLAIN B&W A4 PRINTABLE SHEET ===================== -->
   <div id="printSheet"></div>
 
-  <script src="/static/dealer_app.js?v=3.0"></script>
+  <script src="/static/dealer_app.js?v=3.2"></script>
 </body>
 </html>
