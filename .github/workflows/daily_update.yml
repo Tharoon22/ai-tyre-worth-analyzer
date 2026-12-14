@@ -23,9 +23,11 @@ jobs:
       - name: Install Headless Chrome for Store Scraping
         run: playwright install chromium
 
-      - name: Run AI market pipeline
+      - name: Run AI market pipeline & sync to Supabase
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: python scripts/daily_market_pipeline.py
 
       - name: Save updated CSVs
