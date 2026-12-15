@@ -181,3 +181,38 @@ date,size,category,daily_mrp,oem_mm,legal_mm,weight_kg,retread,rss4_inr_kg,scrap
 2026-12-14,275/40 R20,Luxury / Sports,37699.0,8.2,1.6,15.5,No,276.0,41.8,AI_Verified_Web
 2026-12-14,275/45 R21,Luxury / Sports,37829.0,8.5,1.6,16.8,No,276.0,41.8,AI_Verified_Web
 2026-12-14,275/70 R22.5,Commercial Truck / Bus,25500.0,15.5,1.6,54.0,Yes,276.0,41.8,AI_Model_Estimate
+2026-12-15,285/35 R22,Luxury / Sports,35690.0,8.0,1.6,17.5,No,276.0,41.8,AI_Verified_Web
+2026-12-15,285/40 R21,Luxury / Sports,36000.0,8.2,1.6,17.0,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,285/70 R17,SUV / MPV,19500.0,12.5,1.6,20.5,Yes,276.0,41.8,Catalog_Baseline
+2026-12-15,28x9-15,OTR / Industrial,8900.0,17.0,2.0,26.0,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,295/30 R20,Luxury / Sports,34569.0,7.5,1.6,13.8,No,276.0,41.8,AI_Verified_Web
+2026-12-15,295/35 R21,Luxury / Sports,39649.0,8.0,1.6,16.8,No,276.0,41.8,AI_Verified_Web
+2026-12-15,295/40 R20,Luxury / Sports,35799.0,8.2,1.6,16.5,No,276.0,41.8,AI_Verified_Web
+2026-12-15,295/80 R22.5,Commercial Truck / Bus,23100.0,15.5,1.6,56.0,Yes,276.0,41.8,AI_Verified_Web
+2026-12-15,3.00-17,Motorcycle,1200.0,6.0,1.0,3.2,No,276.0,41.8,AI_Verified_Web
+2026-12-15,3.00-18,Motorcycle,1400.0,6.0,1.0,3.4,No,276.0,41.8,AI_Verified_Web
+2026-12-15,3.25-19,Motorcycle,1600.0,6.5,1.0,4.0,No,276.0,41.8,AI_Verified_Web
+2026-12-15,3.50-10,Scooter,1300.0,5.5,1.0,2.5,No,276.0,41.8,Catalog_Baseline
+2026-12-15,3.50-19,Motorcycle,2650.0,6.8,1.0,4.4,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,3.75-12,Three-Wheeler,1650.0,7.0,1.6,4.8,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,305/30 R20,Luxury / Sports,49000.0,7.5,1.6,14.2,No,276.0,41.8,AI_Verified_Web
+2026-12-15,305/30 R21,Luxury / Sports,41000.0,7.5,1.6,15.0,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,315/30 R21,Luxury / Sports,44500.0,7.2,1.6,15.6,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,315/35 R21,Luxury / Sports,39500.0,8.2,1.6,17.8,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,315/40 R21,Luxury / Sports,34549.0,8.5,1.6,18.2,No,276.0,41.8,AI_Verified_Web
+2026-12-15,315/80 R22.5,Commercial Truck / Bus,26500.0,16.0,1.6,64.0,Yes,276.0,41.8,AI_Verified_Web
+2026-12-15,325/35 R22,Luxury / Sports,48000.0,8.0,1.6,19.5,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,355/25 R21,Luxury / Sports,62000.0,7.0,1.6,16.5,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,385/65 R22.5,Commercial Truck / Bus,21800.0,16.0,1.6,68.0,Yes,276.0,41.8,AI_Verified_Web
+2026-12-15,4.00-10,Three-Wheeler,1015.0,8.0,1.6,5.4,No,276.0,41.8,AI_Verified_Web
+2026-12-15,4.00-8,Three-Wheeler,1070.0,7.5,1.6,4.6,No,276.0,41.8,AI_Verified_Web
+2026-12-15,4.50-10,Three-Wheeler,1950.0,8.5,1.6,6.2,No,276.0,41.8,Catalog_Baseline
+2026-12-15,5.00-15,Tractor,3800.0,13.0,2.0,10.5,No,276.0,41.8,AI_Model_Estimate
+2026-12-15,6.00-14 LT,LCV,5400.0,10.5,1.6,11.8,Yes,276.0,41.8,Catalog_Baseline
+2026-12-15,6.00-16,Tractor,3140.0,14.0,2.0,13.5,No,276.0,41.8,AI_Verified_Web
+2026-12-15,6.00-9,OTR / Industrial,4999.0,14.0,2.0,14.0,No,276.0,41.8,AI_Verified_Web
+2026-12-15,6.50-16,Tractor,5400.0,14.5,2.0,15.2,No,276.0,41.8,Catalog_Baseline
+2026-12-15,7.00-12,OTR / Industrial,6800.0,16.0,2.0,21.0,No,276.0,41.8,Catalog_Baseline
+2026-12-15,7.00-15 LT,LCV,5300.0,11.5,1.6,16.5,Yes,276.0,41.8,AI_Verified_Web
+2026-12-15,7.00-16 LT,LCV,9400.0,12.0,1.6,19.5,Yes,276.0,41.8,Catalog_Baseline
+2026-12-15,7.50 R16 LT,LCV,14000.0,12.5,1.6,23.5,Yes,276.0,41.8,AI_Verified_Web
