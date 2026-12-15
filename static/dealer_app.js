@@ -2,6 +2,20 @@
   const state = {
     bootstrap: null,
     marketRows: [],
+    marketCompare: {
+      dateA: "",
+      dateB: "",
+      todayIso: "",
+      draftA: "",
+      draftB: "",
+      activeSlot: "A",
+      calYear: new Date().getFullYear(),
+      calMonth: new Date().getMonth(),
+      availableSet: new Set(),
+      moversOnly: false,
+      sortMode: "ABS_DESC",
+      summary: { total: 0, increased: 0, decreased: 0, unchanged: 0, new_sizes: 0 }
+    },
     vehicleGroup: "4W",
     includeSpare: false,
     multiConfig: { frontAxles: 1, rearAxles: ["dual"] },
@@ -36,6 +50,47 @@
   const $ = (id) => document.getElementById(id);
   const fmtINR = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+  function isoToParts(iso) {
+    if (!iso || iso.length < 10) return null;
+    const p = iso.slice(0, 10).split("-").map((x) => parseInt(x, 10));
+    if (p.length !== 3 || p.some(isNaN)) return null;
+    return { y: p[0], m: p[1] - 1, d: p[2] };
+  }
+
+  function partsToIso(y, mZero, d) {
+    const dt = new Date(Date.UTC(y, mZero, d));
+    const yy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getUTCDate()).padStart(2, "0");
+    return `${yy}-${mm}-${dd}`;
+  }
+
+  function shiftIsoDays(iso, deltaDays) {
+    const pt = isoToParts(iso);
+    if (!pt) return iso;
+    return partsToIso(pt.y, pt.m, pt.d + deltaDays);
+  }
+
+  function fmtShortDate(iso, todayIso) {
+    if (!iso) return "--";
+    if (todayIso && iso === todayIso) return "Today";
+    if (todayIso && iso === shiftIsoDays(todayIso, -1)) return "Yesterday";
+    const pt = isoToParts(iso);
+    if (!pt) return iso;
+    const curY = todayIso ? parseInt(todayIso.slice(0, 4), 10) : new Date().getFullYear();
+    return pt.y === curY
+      ? `${pt.d} ${MONTHS_SHORT[pt.m]}`
+      : `${pt.d} ${MONTHS_SHORT[pt.m]} ${String(pt.y).slice(-2)}`;
+  }
+
+  function fmtTinyDate(iso) {
+    const pt = isoToParts(iso);
+    return pt ? `${pt.d} ${MONTHS_SHORT[pt.m]}` : "";
+  }
 
   function setAreaLoading(overlayId, show, title, sub) {
     const el = $(overlayId);
@@ -523,7 +578,6 @@
 
       if (wh.intent === "NEW" && (!wh.replacement_price_inr || wh.replacement_price_inr <= 0)) {
         const skus = wh.stock_match.new_stock || [];
-        // FIFO: backend sorts oldest safe DOT first; never auto-pick an expired (>5y) batch
         const bestSku = skus.find((x) => !x.is_expired_new);
         if (bestSku) {
           wh.new_sku_id = bestSku.id;
@@ -898,7 +952,6 @@
       return;
     }
 
-    // Warn if dealer manually chose an EXPIRED (>5y) brand-new batch
     const expiredPick = wheelsArr.find((w) => {
       if (w.intent !== "NEW" || !w.new_sku_id) return false;
       const skus = ((w.stock_match || {}).new_stock) || [];
@@ -1640,33 +1693,195 @@
     }
   }
 
-  // ==================== 7. MARKET FEED & ACCURACY/ML TABS ====================
-  async function loadMarket() {
+  // ==================== 7. LIVE MARKET PRICE COMPARISON & DUAL-DATE MENU ====================
+  function renderMarketDateCalendar() {
+    const mc = state.marketCompare;
+    const y = mc.calYear, m = mc.calMonth;
+    $("calMonthLabel").textContent = `${MONTHS_LONG[m]} ${y}`;
+    $("slotDateAVal").textContent = fmtShortDate(mc.draftA, mc.todayIso);
+    $("slotDateBVal").textContent = fmtShortDate(mc.draftB, mc.todayIso);
+    $("slotDateA").classList.toggle("active", mc.activeSlot === "A");
+    $("slotDateB").classList.toggle("active", mc.activeSlot === "B");
+
+    const rangeLow = mc.draftA <= mc.draftB ? mc.draftA : mc.draftB;
+    const rangeHigh = mc.draftA <= mc.draftB ? mc.draftB : mc.draftA;
+
+    const firstDow = new Date(Date.UTC(y, m, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+
+    const dows = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+    let html = dows.map((d) => `<div class="cal-dow">${d}</div>`).join("");
+    for (let i = 0; i < firstDow; i++) html += `<div></div>`;
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = partsToIso(y, m, day);
+      const isFuture = mc.todayIso && iso > mc.todayIso;
+      const isSel = iso === mc.draftA || iso === mc.draftB;
+      const inRange = !isSel && iso > rangeLow && iso < rangeHigh;
+      const isToday = iso === mc.todayIso;
+      const hasData = mc.availableSet.has(iso);
+      const cls = [
+        "cal-day",
+        isSel ? "selected" : "",
+        inRange ? "in-range" : "",
+        isToday ? "today-ring" : "",
+        hasData ? "has-data" : ""
+      ].filter(Boolean).join(" ");
+      html += `<button type="button" class="${cls}" data-cal-iso="${iso}" ${isFuture ? "disabled" : ""}>${day}</button>`;
+    }
+
+    const grid = $("calGrid");
+    grid.innerHTML = html;
+    grid.querySelectorAll("button[data-cal-iso]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = btn.dataset.calIso;
+        if (mc.activeSlot === "A") {
+          mc.draftA = picked;
+        } else {
+          mc.draftB = picked;
+        }
+        if (mc.draftA && mc.draftB && mc.draftA > mc.draftB) {
+          const tmp = mc.draftA;
+          mc.draftA = mc.draftB;
+          mc.draftB = tmp;
+        }
+        document.querySelectorAll(".preset-btn").forEach((p) => p.classList.remove("active"));
+        renderMarketDateCalendar();
+      });
+    });
+  }
+
+  function openMarketDateMenu() {
+    const mc = state.marketCompare;
+    const panel = $("marketDateMenu");
+    const isHidden = panel.classList.contains("hidden");
+    if (!isHidden) {
+      panel.classList.add("hidden");
+      return;
+    }
+    mc.draftA = mc.dateA;
+    mc.draftB = mc.dateB;
+    mc.activeSlot = "A";
+    const pt = isoToParts(mc.draftB || mc.todayIso);
+    if (pt) {
+      mc.calYear = pt.y;
+      mc.calMonth = pt.m;
+    }
+    panel.classList.remove("hidden");
+    renderMarketDateCalendar();
+  }
+
+  async function loadMarket(dateA, dateB) {
     setAreaLoading("marketLoadingOverlay", true);
+    const mc = state.marketCompare;
     try {
-      const res = await fetch("/api/market");
+      const qs = new URLSearchParams();
+      if (dateA) qs.set("date_a", dateA);
+      if (dateB) qs.set("date_b", dateB);
+      const qStr = qs.toString() ? `?${qs.toString()}` : "";
+      const res = await fetch(`/api/market/compare${qStr}`);
       const data = await res.json();
+
       state.marketRows = data.rows || [];
-      renderMarketTable("");
+      mc.dateA = data.date_a || "";
+      mc.dateB = data.date_b || "";
+      mc.todayIso = data.today_ist || mc.todayIso;
+      mc.draftA = mc.dateA;
+      mc.draftB = mc.dateB;
+      mc.availableSet = new Set(data.available_dates || []);
+      mc.summary = data.summary || { total: state.marketRows.length, increased: 0, decreased: 0, unchanged: 0, new_sizes: 0 };
+
+      const lblA = fmtShortDate(mc.dateA, mc.todayIso);
+      const lblB = fmtShortDate(mc.dateB, mc.todayIso);
+      $("marketDateBtnLabel").textContent = `${lblA} → ${lblB}`;
+      $("thDateA").textContent = `${lblA} ₹`;
+      $("thDateB").textContent = `${lblB} ₹`;
+
+      $("mktSumUp").textContent = `▲ ${mc.summary.increased || 0} Up`;
+      $("mktSumDown").textContent = `▼ ${mc.summary.decreased || 0} Down`;
+      $("mktSumFlat").textContent = `— ${mc.summary.unchanged || 0} Flat`;
+
+      renderMarketTable();
     } catch (_) {
-      $("marketTableBody").innerHTML = '<tr><td colspan="5">Could not load market feed.</td></tr>';
+      $("marketTableBody").innerHTML = '<tr><td colspan="4">Could not load market comparison feed.</td></tr>';
     } finally {
       setAreaLoading("marketLoadingOverlay", false);
     }
   }
 
-  function renderMarketTable(filterText) {
-    const q = (filterText || "").toLowerCase().trim();
-    const rows = state.marketRows.filter((r) => !q ||
-      String(r.size || "").toLowerCase().includes(q) ||
-      String(r.category || "").toLowerCase().includes(q) ||
-      String(r.price_source || "").toLowerCase().includes(q));
-    $("marketCountPill").textContent = `${rows.length} rows`;
+  function renderMarketTable() {
+    const mc = state.marketCompare;
+    const q = ($("marketSearch").value || "").toLowerCase().trim();
+
+    let rows = state.marketRows.filter((r) => {
+      if (mc.moversOnly && !(r.pct_change !== null && r.pct_change !== 0)) return false;
+      if (!q) return true;
+      return (
+        String(r.size || "").toLowerCase().includes(q) ||
+        String(r.category || "").toLowerCase().includes(q) ||
+        String(r.price_source || "").toLowerCase().includes(q)
+      );
+    });
+
+    const mode = mc.sortMode;
+    rows = rows.slice().sort((a, b) => {
+      if (mode === "UP_DESC") {
+        const av = a.pct_change !== null ? a.pct_change : -9999;
+        const bv = b.pct_change !== null ? b.pct_change : -9999;
+        return bv - av || a.size.localeCompare(b.size);
+      }
+      if (mode === "DOWN_DESC") {
+        const av = a.pct_change !== null ? a.pct_change : 9999;
+        const bv = b.pct_change !== null ? b.pct_change : 9999;
+        return av - bv || a.size.localeCompare(b.size);
+      }
+      if (mode === "SIZE_ASC") {
+        return a.size.localeCompare(b.size);
+      }
+      if (mode === "PRICE_DESC") {
+        return Number(b.price_b || 0) - Number(a.price_b || 0);
+      }
+      const aMoved = a.pct_change !== null && Math.abs(a.pct_change) > 0 ? 0 : 1;
+      const bMoved = b.pct_change !== null && Math.abs(b.pct_change) > 0 ? 0 : 1;
+      if (aMoved !== bMoved) return aMoved - bMoved;
+      const aAbs = a.pct_change !== null ? Math.abs(a.pct_change) : -1;
+      const bAbs = b.pct_change !== null ? Math.abs(b.pct_change) : -1;
+      return bAbs - aAbs || a.size.localeCompare(b.size);
+    });
+
+    $("marketCountPill").textContent = `${rows.length} of ${state.marketRows.length} sizes`;
     $("marketTableBody").innerHTML = rows.length
-      ? rows.map((r) => `<tr><td>${esc(r.snapshot_date || "-")}</td><td><strong>${esc(r.size || "-")}</strong></td><td>${esc(r.category || "-")}</td><td class="num">${fmtINR(r.live_7d_median_mrp)}</td><td>${esc(r.price_source || "-")}</td></tr>`).join("")
-      : '<tr><td colspan="5">No matching rows found.</td></tr>';
+      ? rows.map((r) => {
+          const isWeb = String(r.price_source || "").toLowerCase().includes("web");
+          const srcTag = isWeb
+            ? `<span style="color:#7dd3fc;">Web</span>`
+            : `<span style="color:var(--muted);">${esc(String(r.price_source || "Est").replace("AI_Model_", "").replace("Catalog_", ""))}</span>`;
+
+          const pATxt = r.price_a !== null ? fmtINR(r.price_a) : "—";
+          const pBTxt = r.price_b !== null ? fmtINR(r.price_b) : "—";
+          const subA = r.date_a_actual && r.date_a_actual !== mc.dateA ? `<span class="sub-date">${esc(fmtTinyDate(r.date_a_actual))}</span>` : "";
+          const subB = r.date_b_actual && r.date_b_actual !== mc.dateB ? `<span class="sub-date">${esc(fmtTinyDate(r.date_b_actual))}</span>` : "";
+
+          let chgHtml = `<span class="chg-flat">0.0%</span>`;
+          if (r.price_a === null && r.price_b !== null) {
+            chgHtml = `<span class="pill info" style="font-size:0.68rem;padding:2px 6px;">NEW</span>`;
+          } else if (r.pct_change !== null && r.pct_change > 0) {
+            chgHtml = `<span class="chg-up">▲ +${r.pct_change.toFixed(1)}%</span><span class="sub-date chg-up">+${fmtINR(r.diff_inr)}</span>`;
+          } else if (r.pct_change !== null && r.pct_change < 0) {
+            chgHtml = `<span class="chg-down">▼ ${r.pct_change.toFixed(1)}%</span><span class="sub-date chg-down">-${fmtINR(Math.abs(r.diff_inr))}</span>`;
+          }
+
+          return `<tr>
+            <td><strong>${esc(r.size)}</strong><br><span style="font-size:0.71rem;color:var(--muted);">${esc(r.category || "-")} • ${srcTag}</span></td>
+            <td class="num">${pATxt}${subA}</td>
+            <td class="num"><strong>${pBTxt}</strong>${subB}</td>
+            <td class="num">${chgHtml}</td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="4">${mc.moversOnly ? "No price changes between these two dates. Tap 'Movers Only' to view all sizes." : "No matching sizes found."}</td></tr>`;
   }
 
+  // ==================== 8. ACCURACY & ML TAB ====================
   function renderScatterSVG(containerEl, seriesList, xLabel, yLabel, unitPrefix, unitSuffix) {
     const allPts = seriesList.flatMap((s) => s.points);
     if (!allPts.length) {
@@ -1764,7 +1979,7 @@
     }
   }
 
-  // ==================== 8. EVENT BINDINGS & BOOTSTRAP ====================
+  // ==================== 9. EVENT BINDINGS & BOOTSTRAP ====================
   async function loadBootstrap() {
     const savedShop = localStorage.getItem("atw_shop_name");
     if (savedShop) $("shopNameInput").value = savedShop;
@@ -1811,7 +2026,7 @@
         });
         if (t !== "inspect" && state.scanning) stopCamera();
         if (t === "inventory") loadShopInventory();
-        if (t === "market") loadMarket();
+        if (t === "market") loadMarket(state.marketCompare.dateA, state.marketCompare.dateB);
         if (t === "analytics") loadAnalytics();
       });
     });
@@ -2095,7 +2310,72 @@
       }
     });
 
-    $("marketSearch").addEventListener("input", (e) => renderMarketTable(e.target.value));
+    // Market Feed Dual-Date Menu & Controls
+    $("btnMarketDateMenu").addEventListener("click", openMarketDateMenu);
+    $("btnCloseDateMenu").addEventListener("click", () => $("marketDateMenu").classList.add("hidden"));
+    $("slotDateA").addEventListener("click", () => {
+      state.marketCompare.activeSlot = "A";
+      const pt = isoToParts(state.marketCompare.draftA);
+      if (pt) { state.marketCompare.calYear = pt.y; state.marketCompare.calMonth = pt.m; }
+      renderMarketDateCalendar();
+    });
+    $("slotDateB").addEventListener("click", () => {
+      state.marketCompare.activeSlot = "B";
+      const pt = isoToParts(state.marketCompare.draftB);
+      if (pt) { state.marketCompare.calYear = pt.y; state.marketCompare.calMonth = pt.m; }
+      renderMarketDateCalendar();
+    });
+    $("btnSnapToday").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const mc = state.marketCompare;
+      if (!mc.todayIso) return;
+      mc.draftB = mc.todayIso;
+      if (mc.draftA > mc.draftB) mc.draftA = shiftIsoDays(mc.draftB, -1);
+      const pt = isoToParts(mc.draftB);
+      if (pt) { mc.calYear = pt.y; mc.calMonth = pt.m; }
+      renderMarketDateCalendar();
+    });
+    $("btnCalPrev").addEventListener("click", () => {
+      const mc = state.marketCompare;
+      mc.calMonth--;
+      if (mc.calMonth < 0) { mc.calMonth = 11; mc.calYear--; }
+      renderMarketDateCalendar();
+    });
+    $("btnCalNext").addEventListener("click", () => {
+      const mc = state.marketCompare;
+      mc.calMonth++;
+      if (mc.calMonth > 11) { mc.calMonth = 0; mc.calYear++; }
+      renderMarketDateCalendar();
+    });
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mc = state.marketCompare;
+        const days = parseInt(btn.dataset.preset, 10) || 1;
+        const base = mc.todayIso || partsToIso(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+        mc.draftB = base;
+        mc.draftA = shiftIsoDays(base, -days);
+        const pt = isoToParts(mc.draftA);
+        if (pt) { mc.calYear = pt.y; mc.calMonth = pt.m; }
+        document.querySelectorAll(".preset-btn").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        renderMarketDateCalendar();
+      });
+    });
+    $("btnApplyMarketDates").addEventListener("click", async () => {
+      $("marketDateMenu").classList.add("hidden");
+      await loadMarket(state.marketCompare.draftA, state.marketCompare.draftB);
+    });
+
+    $("marketSearch").addEventListener("input", renderMarketTable);
+    $("btnMoversOnly").addEventListener("click", () => {
+      state.marketCompare.moversOnly = !state.marketCompare.moversOnly;
+      $("btnMoversOnly").classList.toggle("btn-primary", state.marketCompare.moversOnly);
+      renderMarketTable();
+    });
+    $("marketSortSelect").addEventListener("change", (e) => {
+      state.marketCompare.sortMode = e.target.value;
+      renderMarketTable();
+    });
 
     $("btnRefresh").addEventListener("click", async () => {
       $("btnRefresh").disabled = true;
@@ -2104,7 +2384,7 @@
         await fetch("/api/refresh", { method: "POST" });
         await loadBootstrap();
         if (!$("tab-inventory").classList.contains("hidden")) await loadShopInventory();
-        if (!$("tab-market").classList.contains("hidden")) await loadMarket();
+        if (!$("tab-market").classList.contains("hidden")) await loadMarket(state.marketCompare.dateA, state.marketCompare.dateB);
         if (!$("tab-analytics").classList.contains("hidden")) await loadAnalytics();
       } finally {
         $("btnRefresh").disabled = false;
