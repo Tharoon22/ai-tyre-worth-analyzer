@@ -140,7 +140,6 @@ def serve_assetlinks():
         return FileResponse(str(al_path), media_type="application/json")
     return JSONResponse([])
 
-
 @app.get("/api/health")
 def health():
     return {"status": "ok", "version": "3.2"}
