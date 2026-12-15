@@ -93,15 +93,52 @@ def serve_home():
 def serve_manifest():
     return JSONResponse(
         {
+            "id": "/",
             "name": "AI Tyre Worth Analyzer",
             "short_name": "TyreWorth OS",
             "start_url": "/",
+            "scope": "/",
             "display": "standalone",
+            "orientation": "portrait",
             "background_color": "#0f172a",
             "theme_color": "#0f172a",
             "description": "Dealer Tyre Inspection, Circular Inventory & Multi-Wheel Billing",
+            "icons": [
+                {
+                    "src": "/static/icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png",
+                    "purpose": "any maskable",
+                },
+                {
+                    "src": "/static/icon-512.png",
+                    "sizes": "512x512",
+                    "type": "image/png",
+                    "purpose": "any maskable",
+                },
+            ],
         }
     )
+
+
+@app.get("/sw.js")
+def serve_service_worker():
+    sw_path = STATIC_DIR / "sw.js"
+    if not sw_path.exists():
+        raise HTTPException(status_code=404, detail="static/sw.js not found.")
+    return FileResponse(
+        str(sw_path),
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/"},
+    )
+
+
+@app.get("/.well-known/assetlinks.json")
+def serve_assetlinks():
+    al_path = STATIC_DIR / "assetlinks.json"
+    if al_path.exists():
+        return FileResponse(str(al_path), media_type="application/json")
+    return JSONResponse([])
 
 
 @app.get("/api/health")
