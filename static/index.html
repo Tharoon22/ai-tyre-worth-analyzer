@@ -96,6 +96,7 @@
     .btn-danger { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: #991b1b; }
     .btn-full { width: 100%; }
     .btn-sm { padding: 6px 10px; font-size: 0.76rem; }
+    .btn-xs { padding: 3px 7px; font-size: 0.7rem; border-radius: 6px; }
 
     /* ==================== LOADING SPINNERS & AREA OVERLAYS ==================== */
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -141,7 +142,6 @@
       font-size: 0.82rem; color: #7dd3fc;
     }
 
-    /* Uppercase visual hint ONLY on technical/code inputs */
     input[data-caps="upper"] { text-transform: uppercase; }
     input.needs-check {
       border-color: var(--amber) !important;
@@ -593,9 +593,10 @@
 
           <div id="newRepPane">
             <div class="field">
-              <label for="newSkuSelect">Select Brand-New Tyre from Shop Stock (Exact Size)</label>
+              <label for="newSkuSelect">Select Brand-New Tyre Batch (FIFO: Oldest Safe DOT First)</label>
               <select id="newSkuSelect"></select>
             </div>
+            <div id="newSkuAgingBanner" class="alert warn hidden" style="margin-bottom:8px;"></div>
             <div class="grid-2">
               <div class="field">
                 <label for="newRepLabel">Replacement Brand &amp; Model (Auto-CAPS)</label>
@@ -849,17 +850,21 @@
 
         <div id="invPaneNew">
           <div class="chart-box" style="margin-bottom:10px;">
-            <strong style="font-size:0.84rem;">+ Receive Brand-New Stock Into Inventory</strong>
+            <strong style="font-size:0.84rem;">+ Receive Brand-New Stock (Tracked by DOT-Year Batch)</strong>
             <div class="grid-4" style="margin-top:8px;">
-              <div class="field"><label>Size * (CAPS)</label><input type="text" id="rnSize" data-caps="upper" list="sizeDatalist" placeholder="185/65 R15" /></div>
-              <div class="field"><label>Brand * (CAPS)</label><input type="text" id="rnBrand" data-caps="upper" placeholder="MRF, MICHELIN" /></div>
-              <div class="field"><label>Model (CAPS)</label><input type="text" id="rnModel" data-caps="upper" placeholder="ZVTV, PRIMACY 4" /></div>
-              <div class="field"><label>Qty Add *</label><input type="number" id="rnQty" min="1" value="4" /></div>
-              <div class="field"><label>Dealer Cost ₹</label><input type="number" id="rnCost" min="0" step="50" value="4800" /></div>
-              <div class="field"><label>Counter Price ₹ *</label><input type="number" id="rnSell" min="0" step="50" value="5900" /></div>
-              <div class="field"><label>Min Alert</label><input type="number" id="rnAlert" min="0" value="2" /></div>
-              <div class="field" style="display:flex;align-items:flex-end;">
-                <button class="btn btn-green btn-full" id="btnReceiveNew">Save Stock</button>
+              <div class="field"><label for="rnSize">Size * (CAPS)</label><input type="text" id="rnSize" data-caps="upper" list="sizeDatalist" placeholder="185/65 R15" /></div>
+              <div class="field"><label for="rnBrand">Brand * (CAPS)</label><input type="text" id="rnBrand" data-caps="upper" placeholder="MRF, MICHELIN" /></div>
+              <div class="field"><label for="rnModel">Model (CAPS)</label><input type="text" id="rnModel" data-caps="upper" placeholder="ZVTV, PRIMACY 4" /></div>
+              <div class="field"><label for="rnDotYear">DOT Year *</label><input type="number" id="rnDotYear" min="2015" max="2027" value="2026" /></div>
+              <div class="field"><label for="rnDotWeek">DOT Week (Opt)</label><input type="number" id="rnDotWeek" min="1" max="52" placeholder="1–52" /></div>
+              <div class="field"><label for="rnQty">Qty Add *</label><input type="number" id="rnQty" min="1" value="4" /></div>
+              <div class="field"><label for="rnCost">Dealer Cost ₹</label><input type="number" id="rnCost" min="0" step="50" value="4800" /></div>
+              <div class="field"><label for="rnSell">Counter Price ₹ *</label><input type="number" id="rnSell" min="0" step="50" value="5900" /></div>
+            </div>
+            <div class="grid-2">
+              <div class="field" style="margin-bottom:4px;"><label for="rnAlert">Min Stock Alert</label><input type="number" id="rnAlert" min="0" value="2" /></div>
+              <div class="field" style="margin-bottom:4px;display:flex;align-items:flex-end;">
+                <button class="btn btn-green btn-full" id="btnReceiveNew">Save DOT Batch Stock</button>
               </div>
             </div>
             <div id="rnStatusMsg" class="subtitle"></div>
@@ -872,6 +877,7 @@
                   <th>SKU</th>
                   <th>Size</th>
                   <th>Brand &amp; Model</th>
+                  <th>DOT / Aging</th>
                   <th class="num">Qty</th>
                   <th class="num">Cost ₹</th>
                   <th class="num">Sell ₹</th>
@@ -1086,6 +1092,6 @@
   <!-- ===================== PLAIN B&W A4 PRINTABLE SHEET ===================== -->
   <div id="printSheet"></div>
 
-  <script src="/static/dealer_app.js?v=3.2"></script>
+  <script src="/static/dealer_app.js?v=3.3"></script>
 </body>
 </html>
