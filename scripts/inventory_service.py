@@ -16,6 +16,7 @@ from scripts.valuation_engine import (
 TWO_WHEELER_CATS = {"Moped", "Scooter", "Motorcycle", "Superbike", "Two-Wheeler"}
 COMMERCIAL_CATS = {"LCV", "Commercial", "Commercial Truck / Bus", "Tractor", "OTR / Industrial"}
 SHELF_LIFE_MAX_YEARS = 6.5
+NEW_TYRE_EXPIRE_YEARS = 5.0
 
 
 def _sb_creds(supabase_url: str = "", supabase_key: str = "") -> tuple[str, str]:
@@ -31,6 +32,74 @@ def _up(val: Any) -> str:
 def _is_steer_position(wheel_position: str) -> bool:
     pos = _up(wheel_position)
     return bool(re.match(r"^(S\d|FS|FRONT\s*STEER)", pos))
+
+
+def annotate_new_stock_aging(row: dict) -> dict:
+    """
+    Computes unused shelf age from DOT week/year and adds FIFO aging tier,
+    recommended clearance discount, and expiry protection for brand-new stock.
+    """
+    item = dict(row)
+    now_yr = datetime.now(timezone.utc).year
+    raw_yr = item.get("dot_year")
+    try:
+        dot_yr = int(raw_yr) if raw_yr is not None else now_yr
+    except (TypeError, ValueError):
+        dot_yr = now_yr
+
+    raw_wk = item.get("dot_week")
+    try:
+        dot_wk = max(1, min(52, int(raw_wk))) if raw_wk else 26
+    except (TypeError, ValueError):
+        dot_wk = 26
+
+    if raw_wk is None and dot_yr >= now_yr:
+        shelf_age = 0.0
+    else:
+        shelf_age = compute_age_years(dot_wk, dot_yr)
+
+    sell_price = float(item.get("selling_price_inr") or 0.0)
+
+    if shelf_age > NEW_TYRE_EXPIRE_YEARS:
+        tier = "EXPIRED"
+        disc_pct = 100
+        badge = f"EXPIRED ({dot_yr} • {shelf_age}y) — Do Not Sell as New"
+        suggested_price = 0.0
+        fifo_rank = 99
+    elif shelf_age >= 3.5:
+        tier = "CLEARANCE"
+        disc_pct = 30
+        badge = f"Clearance DOT ({dot_yr} • {shelf_age}y) — Suggest 30% Off"
+        suggested_price = round((sell_price * 0.70) / 10.0) * 10.0 if sell_price > 0 else 0.0
+        fifo_rank = 1
+    elif shelf_age >= 2.0:
+        tier = "OLD_STOCK"
+        disc_pct = 15
+        badge = f"Aging Stock ({dot_yr} • {shelf_age}y) — Suggest 15% Off"
+        suggested_price = round((sell_price * 0.85) / 10.0) * 10.0 if sell_price > 0 else 0.0
+        fifo_rank = 2
+    elif shelf_age >= 1.0:
+        tier = "SLIGHT_AGE"
+        disc_pct = 5
+        badge = f"1–2 Yr DOT ({dot_yr}) — Sell First (FIFO, ~5% Off)"
+        suggested_price = round((sell_price * 0.95) / 10.0) * 10.0 if sell_price > 0 else 0.0
+        fifo_rank = 3
+    else:
+        tier = "FRESH"
+        disc_pct = 0
+        badge = f"Fresh ({dot_yr})"
+        suggested_price = sell_price
+        fifo_rank = 4
+
+    item["dot_year"] = dot_yr
+    item["shelf_age_years"] = shelf_age
+    item["aging_tier"] = tier
+    item["aging_badge"] = badge
+    item["suggested_discount_pct"] = disc_pct
+    item["suggested_price_inr"] = round(suggested_price, 0)
+    item["is_expired_new"] = tier == "EXPIRED"
+    item["_fifo_rank"] = fifo_rank
+    return item
 
 
 # ==============================================================================
@@ -279,7 +348,7 @@ def sweep_expired_used_stock(supabase_url: str = "", supabase_key: str = "") -> 
 
 
 # ==============================================================================
-# 4. BRAND-NEW TYRE INVENTORY CRUD
+# 4. BRAND-NEW TYRE INVENTORY CRUD (DOT-YEAR BATCHES + FIFO + WEIGHTED COST)
 # ==============================================================================
 
 def list_new_inventory(
@@ -292,7 +361,7 @@ def list_new_inventory(
     if not url or not key:
         return []
     try:
-        params = ["select=*", "order=size.asc,brand.asc", "limit=1000"]
+        params = ["select=*", "order=size.asc,dot_year.asc,brand.asc", "limit=1000"]
         if size.strip():
             parsed = parse_tyre_size(size)
             canon = parsed["canonical"] if parsed.get("valid") else _up(size)
@@ -302,7 +371,19 @@ def list_new_inventory(
         endpoint = f"{url}/rest/v1/new_tyre_inventory?{'&'.join(params)}"
         resp = requests.get(endpoint, headers=_supabase_headers(key), timeout=15)
         if resp.status_code == 200:
-            return resp.json() or []
+            raw_rows = resp.json() or []
+            annotated = [annotate_new_stock_aging(r) for r in raw_rows]
+            annotated.sort(
+                key=lambda x: (
+                    str(x.get("size") or ""),
+                    1 if x.get("is_expired_new") else 0,
+                    int(x.get("dot_year") or 9999),
+                    str(x.get("brand") or ""),
+                )
+            )
+            for x in annotated:
+                x.pop("_fifo_rank", None)
+            return annotated
     except Exception:
         pass
     return []
@@ -334,14 +415,19 @@ def receive_new_stock(
     clean_model = _up(model)
     clean_rating = _up(load_speed_rating)
     qty_int = max(1, int(qty_add))
+    now_yr = datetime.now(timezone.utc).year
+    clean_dot_yr = int(dot_year) if (dot_year and 2015 <= int(dot_year) <= now_yr + 1) else now_yr
+    clean_dot_wk = max(1, min(52, int(dot_week))) if dot_week else None
     now_iso = datetime.now(timezone.utc).isoformat()
 
     try:
+        # Match by (size, brand, model, dot_year) so different DOT batches stay separate
         check_ep = (
             f"{url}/rest/v1/new_tyre_inventory?"
             f"size=eq.{requests.utils.quote(canon)}"
             f"&brand=eq.{requests.utils.quote(clean_brand)}"
             f"&model=eq.{requests.utils.quote(clean_model)}"
+            f"&dot_year=eq.{clean_dot_yr}"
             f"&select=*&limit=1"
         )
         cr = requests.get(check_ep, headers=_supabase_headers(key), timeout=12)
@@ -349,20 +435,28 @@ def receive_new_stock(
 
         if existing:
             row = existing[0]
-            new_qty = max(0, int(row.get("qty_in_stock") or 0) + qty_int)
+            old_qty = max(0, int(row.get("qty_in_stock") or 0))
+            old_cost = float(row.get("dealer_cost_inr") or 0.0)
+            new_qty = old_qty + qty_int
+
+            if dealer_cost_inr > 0 and old_qty > 0 and old_cost > 0:
+                blended_cost = round(((old_qty * old_cost) + (qty_int * float(dealer_cost_inr))) / new_qty, 2)
+            elif dealer_cost_inr > 0:
+                blended_cost = float(dealer_cost_inr)
+            else:
+                blended_cost = old_cost
+
             patch_payload = {
                 "qty_in_stock": new_qty,
-                "dealer_cost_inr": float(dealer_cost_inr) if dealer_cost_inr > 0 else float(row.get("dealer_cost_inr") or 0),
+                "dealer_cost_inr": blended_cost,
                 "selling_price_inr": float(selling_price_inr) if selling_price_inr > 0 else float(row.get("selling_price_inr") or 0),
                 "min_stock_alert": int(min_stock_alert),
                 "updated_at": now_iso,
             }
             if clean_rating:
                 patch_payload["load_speed_rating"] = clean_rating
-            if dot_week:
-                patch_payload["dot_week"] = int(dot_week)
-            if dot_year:
-                patch_payload["dot_year"] = int(dot_year)
+            if clean_dot_wk:
+                patch_payload["dot_week"] = clean_dot_wk
 
             pr = requests.patch(
                 f"{url}/rest/v1/new_tyre_inventory?id=eq.{row['id']}",
@@ -372,7 +466,10 @@ def receive_new_stock(
             )
             if pr.status_code in (200, 201):
                 out = pr.json()
-                return True, out[0] if isinstance(out, list) and out else row
+                saved = out[0] if isinstance(out, list) and out else row
+                ann = annotate_new_stock_aging(saved)
+                ann.pop("_fifo_rank", None)
+                return True, ann
             return False, f"HTTP {pr.status_code}: {pr.text[:180]}"
 
         insert_payload = {
@@ -381,8 +478,8 @@ def receive_new_stock(
             "brand": clean_brand,
             "model": clean_model,
             "load_speed_rating": clean_rating,
-            "dot_week": int(dot_week) if dot_week else None,
-            "dot_year": int(dot_year) if dot_year else None,
+            "dot_week": clean_dot_wk,
+            "dot_year": clean_dot_yr,
             "qty_in_stock": qty_int,
             "min_stock_alert": max(0, int(min_stock_alert)),
             "dealer_cost_inr": float(dealer_cost_inr),
@@ -397,7 +494,10 @@ def receive_new_stock(
         )
         if ir.status_code in (200, 201):
             out = ir.json()
-            return True, out[0] if isinstance(out, list) and out else insert_payload
+            saved = out[0] if isinstance(out, list) and out else insert_payload
+            ann = annotate_new_stock_aging(saved)
+            ann.pop("_fifo_rank", None)
+            return True, ann
         return False, f"HTTP {ir.status_code}: {ir.text[:180]}"
     except Exception as e:
         return False, str(e)
@@ -440,7 +540,10 @@ def adjust_new_stock(
         )
         if pr.status_code in (200, 201):
             out = pr.json()
-            return True, out[0] if isinstance(out, list) and out else row
+            saved = out[0] if isinstance(out, list) and out else row
+            ann = annotate_new_stock_aging(saved)
+            ann.pop("_fifo_rank", None)
+            return True, ann
         return False, f"HTTP {pr.status_code}: {pr.text[:180]}"
     except Exception as e:
         return False, str(e)
@@ -620,7 +723,7 @@ def finalize_dealer_bill(
     bill_insert = {
         "shop_name": str(bill_req.get("shop_name") or "").strip(),
         "customer_name": str(bill_req.get("customer_name") or "").strip(),
-        "customer_phone": _up(bill_req.get("customer_phone")),
+        "customer_phone": str(bill_req.get("customer_phone") or "").strip(),
         "vehicle_reg": _up(bill_req.get("vehicle_reg")),
         "vehicle_layout": _up(bill_req.get("vehicle_layout") or "4-WHEELER"),
         "default_intent": _up(bill_req.get("default_intent") or "NEW"),
