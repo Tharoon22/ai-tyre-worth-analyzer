@@ -1243,10 +1243,21 @@
   </div>
 
   <!-- ===================== PLAIN B&W A4 PRINTABLE SHEET ===================== -->
+  <!-- ===================== BACK BUTTON / EXIT CONFIRMATION MODAL ===================== -->
+  <div id="exitAppModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 id="exitModalTitle">Exit TyreWorth OS?</h3>
+      <p id="exitModalText">Are you sure you want to exit the app?</p>
+      <div style="display:grid;gap:8px;">
+        <button class="btn btn-primary btn-full" id="btnStayInApp">Stay in App</button>
+        <button class="btn btn-danger btn-full" id="btnConfirmExitApp">Yes — Exit (Then Press Back)</button>
+      </div>
+    </div>
+  </div>
   <div id="printSheet"></div>
 
-  <script src="/static/dealer_app.js?v=3.4"></script>
-  <script>
+  <script src="/static/dealer_app.js?v=3.5"></script>
+<script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("/sw.js").catch(() => {});
