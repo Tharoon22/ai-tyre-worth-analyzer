@@ -98,6 +98,84 @@
     .btn-sm { padding: 6px 10px; font-size: 0.76rem; }
     .btn-xs { padding: 3px 7px; font-size: 0.7rem; border-radius: 6px; }
 
+    /* ==================== MARKET DUAL-DATE MENU & CALENDAR ==================== */
+    .date-trigger-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 999px;
+      border: 1px solid var(--accent); background: rgba(56,189,248,0.14);
+      color: #e0f2fe; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .date-menu-panel {
+      background: var(--surface-2); border: 1px solid var(--accent);
+      border-radius: 12px; padding: 12px; margin-bottom: 12px;
+      box-shadow: 0 10px 28px rgba(2,6,23,0.55);
+    }
+    .date-presets {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+    }
+    .preset-btn {
+      flex: 1 1 auto; padding: 6px 8px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: #cbd5e1; font-size: 0.74rem; font-weight: 600; cursor: pointer;
+    }
+    .preset-btn.active {
+      border-color: var(--accent); background: rgba(56,189,248,0.2); color: #f8fafc;
+    }
+    .date-slots {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;
+    }
+    .date-slot {
+      padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--border);
+      background: #0f172a; text-align: left; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .date-slot.active {
+      border-color: var(--accent); background: rgba(56,189,248,0.13);
+    }
+    .date-slot .ds-lbl { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; display: block; }
+    .date-slot .ds-val { font-size: 0.86rem; font-weight: 700; color: var(--text); }
+    .cal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px; font-size: 0.85rem; font-weight: 700;
+    }
+    .cal-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center;
+    }
+    .cal-dow {
+      font-size: 0.69rem; color: var(--muted); font-weight: 600; padding: 3px 0;
+    }
+    .cal-day {
+      position: relative; padding: 7px 2px 9px 2px; border-radius: 8px;
+      border: 1px solid transparent; background: transparent;
+      color: var(--text); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    }
+    .cal-day:hover:not(:disabled) { background: rgba(148,163,184,0.16); }
+    .cal-day:disabled { color: #475569; cursor: not-allowed; }
+    .cal-day.in-range { background: rgba(56,189,248,0.16); border-radius: 4px; }
+    .cal-day.selected {
+      background: var(--accent); color: #0b1220; border-color: var(--accent); font-weight: 700;
+    }
+    .cal-day.today-ring { border-color: rgba(148,163,184,0.55); }
+    .cal-day.has-data::after {
+      content: ""; position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+      width: 4px; height: 4px; border-radius: 50%; background: var(--accent);
+    }
+    .cal-day.selected.has-data::after { background: #0b1220; }
+    .market-summary-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+    }
+    .market-controls {
+      display: grid; grid-template-columns: 1fr auto auto; gap: 6px; margin-bottom: 10px;
+    }
+    @media (max-width: 560px) {
+      .market-controls { grid-template-columns: 1fr 1fr; }
+      .market-controls input { grid-column: span 2; }
+    }
+    .chg-up { color: #86efac; font-weight: 700; }
+    .chg-down { color: #fca5a5; font-weight: 700; }
+    .chg-flat { color: var(--muted); font-weight: 600; }
+    .sub-date { font-size: 0.68rem; color: var(--muted); display: block; }
+
     /* ==================== LOADING SPINNERS & AREA OVERLAYS ==================== */
     @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes shimmerSlide {
@@ -927,26 +1005,99 @@
       </div>
     </section>
 
-    <!-- ===================== TAB 3: LIVE MARKET FEED ===================== -->
+    <!-- ===================== TAB 3: LIVE MARKET FEED (DUAL-DATE COMPARISON) ===================== -->
     <section id="tab-market" class="hidden">
       <div class="card">
         <div id="marketLoadingOverlay" class="loading-overlay hidden">
           <div class="spinner spinner-lg"></div>
-          <div class="lo-title">Loading Live Market Snapshots...</div>
+          <div class="lo-title">Comparing Market Prices Across Dates...</div>
+          <div class="lo-sub">Fetching 7-day median MRP snapshots &amp; computing % movement</div>
           <div class="loading-bar"></div>
         </div>
 
         <h2>
-          <span>Live Supabase Market Snapshots</span>
-          <span class="pill" id="marketCountPill">0 rows</span>
+          <span>Live Market Price Tracker</span>
+          <button type="button" class="date-trigger-btn" id="btnMarketDateMenu">
+            <span>📅</span>
+            <span id="marketDateBtnLabel">Yesterday → Today</span>
+            <span>▾</span>
+          </button>
         </h2>
-        <div class="field">
-          <input type="text" id="marketSearch" placeholder="Filter by size, category, or source..." />
+
+        <!-- Single Dual-Date Picker Menu (Both Dates Chosen Together) -->
+        <div id="marketDateMenu" class="date-menu-panel hidden">
+          <div class="date-presets">
+            <button type="button" class="preset-btn" data-preset="1">Yesterday → Today</button>
+            <button type="button" class="preset-btn" data-preset="7">7D → Today</button>
+            <button type="button" class="preset-btn" data-preset="30">30D → Today</button>
+            <button type="button" class="preset-btn" data-preset="90">90D → Today</button>
+          </div>
+
+          <div class="date-slots">
+            <button type="button" class="date-slot active" id="slotDateA">
+              <div>
+                <span class="ds-lbl">From (Date A)</span>
+                <span class="ds-val" id="slotDateAVal">--</span>
+              </div>
+              <span class="pill info" style="font-size:0.66rem;padding:2px 6px;">Pick</span>
+            </button>
+            <button type="button" class="date-slot" id="slotDateB">
+              <div>
+                <span class="ds-lbl">To (Date B)</span>
+                <span class="ds-val" id="slotDateBVal">Today</span>
+              </div>
+              <span class="btn btn-xs" id="btnSnapToday" style="border-color:var(--accent);color:var(--accent);">Today</span>
+            </button>
+          </div>
+
+          <div class="cal-header">
+            <button type="button" class="btn btn-sm" id="btnCalPrev">◀</button>
+            <span id="calMonthLabel">Month Year</span>
+            <button type="button" class="btn btn-sm" id="btnCalNext">▶</button>
+          </div>
+          <div class="cal-grid" id="calGrid"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <span style="font-size:0.71rem;color:var(--muted);">
+              <span class="dot" style="background:var(--accent);width:6px;height:6px;"></span>Scraper snapshot available
+            </span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-sm" id="btnCloseDateMenu">Cancel</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btnApplyMarketDates">Compare Dates</button>
+            </div>
+          </div>
         </div>
+
+        <!-- Summary KPI Pills -->
+        <div class="market-summary-bar">
+          <span class="pill ok" id="mktSumUp">▲ 0 Up</span>
+          <span class="pill bad" id="mktSumDown">▼ 0 Down</span>
+          <span class="pill" id="mktSumFlat">— 0 Flat</span>
+          <span class="pill info" id="marketCountPill">0 sizes</span>
+        </div>
+
+        <!-- Search, Movers Toggle & Sort -->
+        <div class="market-controls">
+          <input type="text" id="marketSearch" placeholder="Filter by size, category, or source..." />
+          <button type="button" class="btn btn-sm" id="btnMoversOnly">Movers Only</button>
+          <select id="marketSortSelect" style="width:auto;min-width:130px;padding:6px 8px;font-size:0.78rem;">
+            <option value="ABS_DESC">Biggest Change</option>
+            <option value="UP_DESC">Highest % Up</option>
+            <option value="DOWN_DESC">Biggest % Drop</option>
+            <option value="SIZE_ASC">Size (A–Z)</option>
+            <option value="PRICE_DESC">Price (High–Low)</option>
+          </select>
+        </div>
+
         <div class="table-scroll">
           <table>
             <thead>
-              <tr><th>Date</th><th>Size</th><th>Category</th><th class="num">7d MRP</th><th>Source</th></tr>
+              <tr>
+                <th>Size</th>
+                <th class="num" id="thDateA">Yesterday ₹</th>
+                <th class="num" id="thDateB">Today ₹</th>
+                <th class="num">Change</th>
+              </tr>
             </thead>
             <tbody id="marketTableBody"></tbody>
           </table>
@@ -1092,6 +1243,6 @@
   <!-- ===================== PLAIN B&W A4 PRINTABLE SHEET ===================== -->
   <div id="printSheet"></div>
 
-  <script src="/static/dealer_app.js?v=3.3"></script>
+  <script src="/static/dealer_app.js?v=3.4"></script>
 </body>
 </html>
