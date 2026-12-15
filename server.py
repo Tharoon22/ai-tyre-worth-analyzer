@@ -1,8 +1,10 @@
 import os
 import time
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import requests
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +26,7 @@ from scripts.valuation_engine import (
     DEFECT_MULTIPLIERS,
     INTERNAL_MULTIPLIERS,
     WEAR_MULTIPLIERS,
+    _supabase_headers,
     compute_image_quality_metrics,
     compute_validation_analytics,
     evaluate_tyre_worth,
@@ -35,12 +38,13 @@ from scripts.valuation_engine import (
     verify_live_frame_with_gemini,
 )
 
-app = FastAPI(title="AI Tyre Worth Analyzer — Dealer OS", version="3.1")
+app = FastAPI(title="AI Tyre Worth Analyzer — Dealer OS", version="3.2")
 
 STATIC_DIR = Path("static")
 STATIC_DIR.mkdir(exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+IST = timezone(timedelta(hours=5, minutes=30))
 CACHE_TTL_SEC = 600
 _cache: dict[str, Any] = {
     "ts": 0.0,
@@ -102,7 +106,7 @@ def serve_manifest():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "3.1"}
+    return {"status": "ok", "version": "3.2"}
 
 
 @app.post("/api/refresh")
@@ -166,6 +170,132 @@ def get_market_data():
     ]
     clean_df = market_df[cols].fillna("")
     return {"rows": clean_df.to_dict(orient="records")}
+
+
+def _parse_iso_date(raw: str, fallback: date) -> date:
+    if not raw or not raw.strip():
+        return fallback
+    try:
+        return date.fromisoformat(raw.strip()[:10])
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Invalid date format '{raw}'. Expected YYYY-MM-DD.")
+
+
+@app.get("/api/market/compare")
+def compare_market_prices(
+    date_a: str = Query("", description="From date YYYY-MM-DD (default: yesterday IST)"),
+    date_b: str = Query("", description="To date YYYY-MM-DD (default: today IST)"),
+):
+    today_ist = datetime.now(IST).date()
+    d_b = _parse_iso_date(date_b, today_ist)
+    d_a = _parse_iso_date(date_a, d_b - timedelta(days=1))
+
+    if d_a > d_b:
+        d_a, d_b = d_b, d_a
+
+    url, key = _env("SUPABASE_URL").rstrip("/"), _env("SUPABASE_KEY")
+    rows: list[dict[str, Any]] = []
+    available_dates: list[str] = []
+    used_rpc = False
+
+    if url and key:
+        hdrs = _supabase_headers(key)
+        try:
+            r_cmp = requests.post(
+                f"{url}/rest/v1/rpc/get_market_comparison",
+                headers=hdrs,
+                json={"p_date_a": d_a.isoformat(), "p_date_b": d_b.isoformat()},
+                timeout=15,
+            )
+            if r_cmp.status_code == 200 and isinstance(r_cmp.json(), list):
+                raw_rows = r_cmp.json()
+                used_rpc = True
+                for r in raw_rows:
+                    p_a = float(r["price_a"]) if r.get("price_a") is not None else None
+                    p_b = float(r["price_b"]) if r.get("price_b") is not None else None
+                    diff = round(p_b - p_a, 0) if (p_a is not None and p_b is not None) else None
+                    pct = (
+                        round(((p_b - p_a) / p_a) * 100.0, 2)
+                        if (p_a is not None and p_b is not None and p_a > 0)
+                        else None
+                    )
+                    rows.append({
+                        "size": r.get("size") or "",
+                        "category": r.get("category") or "",
+                        "price_a": round(p_a, 0) if p_a is not None else None,
+                        "date_a_actual": str(r.get("date_a_actual") or "")[:10],
+                        "price_b": round(p_b, 0) if p_b is not None else None,
+                        "date_b_actual": str(r.get("date_b_actual") or "")[:10],
+                        "price_source": r.get("price_source_b") or "",
+                        "diff_inr": diff,
+                        "pct_change": pct,
+                    })
+        except Exception:
+            pass
+
+        try:
+            r_dt = requests.post(
+                f"{url}/rest/v1/rpc/get_market_snapshot_dates",
+                headers=hdrs,
+                json={"p_limit": 120},
+                timeout=10,
+            )
+            if r_dt.status_code == 200 and isinstance(r_dt.json(), list):
+                available_dates = [
+                    str(item.get("snapshot_date") or "")[:10]
+                    for item in r_dt.json()
+                    if item.get("snapshot_date")
+                ]
+        except Exception:
+            pass
+
+    if not used_rpc:
+        _, market_df, _ = get_cached_state()
+        if market_df is not None and not market_df.empty:
+            for rec in market_df.fillna("").to_dict(orient="records"):
+                p = float(rec.get("live_7d_median_mrp") or rec.get("daily_mrp") or 0)
+                snap = str(rec.get("snapshot_date") or "")[:10]
+                rows.append({
+                    "size": rec.get("size") or "",
+                    "category": rec.get("category") or "",
+                    "price_a": round(p, 0) if p > 0 else None,
+                    "date_a_actual": snap,
+                    "price_b": round(p, 0) if p > 0 else None,
+                    "date_b_actual": snap,
+                    "price_source": rec.get("price_source") or "",
+                    "diff_inr": 0.0,
+                    "pct_change": 0.0,
+                })
+
+    # Default sort: biggest absolute % movers first, then alphabetical by size
+    rows.sort(
+        key=lambda x: (
+            0 if (x["pct_change"] is not None and abs(x["pct_change"]) > 0) else 1,
+            -abs(x["pct_change"]) if x["pct_change"] is not None else 0.0,
+            x["size"],
+        )
+    )
+
+    increased = sum(1 for r in rows if r["pct_change"] is not None and r["pct_change"] > 0)
+    decreased = sum(1 for r in rows if r["pct_change"] is not None and r["pct_change"] < 0)
+    unchanged = sum(1 for r in rows if r["pct_change"] is not None and r["pct_change"] == 0)
+    new_only = sum(1 for r in rows if r["price_a"] is None and r["price_b"] is not None)
+
+    return {
+        "date_a": d_a.isoformat(),
+        "date_b": d_b.isoformat(),
+        "today_ist": today_ist.isoformat(),
+        "used_rpc": used_rpc,
+        "available_dates": available_dates,
+        "summary": {
+            "total": len(rows),
+            "increased": increased,
+            "decreased": decreased,
+            "unchanged": unchanged,
+            "new_sizes": new_only,
+        },
+        "rows": rows,
+    }
 
 
 @app.get("/api/analytics")
