@@ -77,6 +77,29 @@
     });
   }
 
+  function agingPillClass(tier) {
+    if (tier === "EXPIRED") return "bad";
+    if (tier === "CLEARANCE" || tier === "OLD_STOCK") return "warn";
+    if (tier === "SLIGHT_AGE") return "info";
+    return "ok";
+  }
+
+  function agingShortLabel(r) {
+    const yr = r.dot_year || "-";
+    const wk = r.dot_week ? `W${r.dot_week}/` : "";
+    const tier = r.aging_tier || "FRESH";
+    if (tier === "EXPIRED") return `${wk}${yr} • EXPIRED`;
+    if (tier === "CLEARANCE") return `${wk}${yr} • -30% Sug`;
+    if (tier === "OLD_STOCK") return `${wk}${yr} • -15% Sug`;
+    if (tier === "SLIGHT_AGE") return `${wk}${yr} • FIFO`;
+    return `${wk}${yr} • Fresh`;
+  }
+
+  function formatSkuLabel(s) {
+    const yrTag = s.dot_year ? ` [DOT ${s.dot_year}]` : "";
+    return `${s.brand} ${s.model || ""} (${s.size})${yrTag}`.replace(/\s+/g, " ").trim().toUpperCase();
+  }
+
   function updateMlHeaderPill(ml) {
     const minN = ml.min_samples || 12;
     if (ml.active) {
@@ -117,7 +140,6 @@
     state.sidewallBlob = null;
     state.looseSlots = ["LOOSE-1"];
 
-    // Clear per-customer fields (keep saved Shop Name)
     $("vehicleRegInput").value = "";
     $("custNameInput").value = "";
     $("custPhoneInput").value = "";
@@ -501,11 +523,13 @@
 
       if (wh.intent === "NEW" && (!wh.replacement_price_inr || wh.replacement_price_inr <= 0)) {
         const skus = wh.stock_match.new_stock || [];
-        if (skus.length > 0) {
-          wh.new_sku_id = skus[0].id;
-          wh.replacement_label = `${skus[0].brand} ${skus[0].model || ""} (${skus[0].size})`.trim().toUpperCase();
-          wh.replacement_price_inr = Number(skus[0].selling_price_inr || data.live_mrp);
-          wh.replacement_cost_inr = Number(skus[0].dealer_cost_inr || 0);
+        // FIFO: backend sorts oldest safe DOT first; never auto-pick an expired (>5y) batch
+        const bestSku = skus.find((x) => !x.is_expired_new);
+        if (bestSku) {
+          wh.new_sku_id = bestSku.id;
+          wh.replacement_label = formatSkuLabel(bestSku);
+          wh.replacement_price_inr = Number(bestSku.selling_price_inr || data.live_mrp);
+          wh.replacement_cost_inr = Number(bestSku.dealer_cost_inr || 0);
         } else {
           wh.new_sku_id = null;
           wh.replacement_label = `NEW TYRE ${data.size}`;
@@ -626,6 +650,46 @@
       `<strong>CPCB Schedule IX EPR:</strong> ${esc(e.epr_channel || "-")} | Mass: ${e.total_mass_kg || 0} kg (Rubber: ${e.recoverable_rubber_kg || 0} kg, CO₂ saved: ${e.co2_saved_kg || 0} kg)`;
   }
 
+  function renderNewSkuAgingBanner(wh) {
+    const banner = $("newSkuAgingBanner");
+    if (!wh || wh.intent !== "NEW" || !wh.new_sku_id) {
+      banner.classList.add("hidden");
+      return;
+    }
+    const skus = ((wh.stock_match || {}).new_stock) || [];
+    const sku = skus.find((x) => x.id === wh.new_sku_id);
+    if (!sku || sku.aging_tier === "FRESH") {
+      banner.classList.add("hidden");
+      return;
+    }
+
+    banner.classList.remove("hidden");
+    if (sku.is_expired_new) {
+      banner.className = "alert danger";
+      banner.innerHTML =
+        `<strong>${esc(sku.aging_badge)}</strong><br>` +
+        `This unused batch is over 5 years old (${sku.shelf_age_years} yrs). Pick a fresher DOT batch above instead of billing as new.`;
+    } else {
+      const sug = Number(sku.suggested_price_inr || 0);
+      const showApply = sug > 0 && Math.round(Number(wh.replacement_price_inr || 0)) !== Math.round(sug);
+      banner.className = "alert warn";
+      banner.innerHTML =
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">` +
+        `<span><strong>${esc(sku.aging_badge)}</strong><br>Shelf Age: ${sku.shelf_age_years} yrs | Counter MRP: ${fmtINR(sku.selling_price_inr)} → Suggested: <strong>${fmtINR(sug)}</strong></span>` +
+        (showApply ? `<button type="button" class="btn btn-sm btn-amber" id="btnApplySuggestedPrice">Apply ${fmtINR(sug)}</button>` : `<span class="pill ok">Discount Applied</span>`) +
+        `</div>`;
+      const applyBtn = $("btnApplySuggestedPrice");
+      if (applyBtn) {
+        applyBtn.addEventListener("click", () => {
+          wh.replacement_price_inr = sug;
+          $("newRepPrice").value = Math.round(sug);
+          renderNewSkuAgingBanner(wh);
+          renderBillingSummary();
+        });
+      }
+    }
+  }
+
   function renderWheelReplacementPicker(wh) {
     const sm = wh.stock_match || { new_stock: [], used_stock: [], matched_pairs: [] };
 
@@ -636,7 +700,9 @@
       skus.forEach((s) => {
         const opt = document.createElement("option");
         opt.value = String(s.id);
-        opt.textContent = `[${s.sku_code}] ${s.brand} ${s.model || ""} — Qty: ${s.qty_in_stock} | ${fmtINR(s.selling_price_inr)}`;
+        const dotTag = agingShortLabel(s);
+        const priceTxt = s.is_expired_new ? "DO NOT SELL AS NEW" : fmtINR(s.selling_price_inr);
+        opt.textContent = `[${s.sku_code}] ${s.brand} ${s.model || ""} (${dotTag}) — Qty: ${s.qty_in_stock} | ${priceTxt}`;
         sel.appendChild(opt);
       });
       const customOpt = document.createElement("option");
@@ -647,7 +713,9 @@
       sel.value = wh.new_sku_id && skus.some((x) => x.id === wh.new_sku_id) ? String(wh.new_sku_id) : "CUSTOM";
       $("newRepLabel").value = (wh.replacement_label || `NEW TYRE (${wh.size})`).toUpperCase();
       $("newRepPrice").value = Math.round(Number(wh.replacement_price_inr || (wh.evaluation ? wh.evaluation.live_mrp : 0)));
+      renderNewSkuAgingBanner(wh);
     } else if (wh.intent === "USED") {
+      $("newSkuAgingBanner").classList.add("hidden");
       const minPct = Number(wh.used_min_tread_filter || 0);
       const list = (sm.used_stock || []).filter((u) => Number(u.rem_life_pct || 0) >= minPct);
       const box = $("usedMatchList");
@@ -821,7 +889,6 @@
     resetFinalizeButtonUI();
   }
 
-  // Single-press protected Finalize & Update Inventory
   async function finalizeBill() {
     if (state.billLocked || state.billSubmitting) return;
 
@@ -829,6 +896,19 @@
     if (!wheelsArr.length) {
       alert("Scan or add at least one wheel before finalizing.");
       return;
+    }
+
+    // Warn if dealer manually chose an EXPIRED (>5y) brand-new batch
+    const expiredPick = wheelsArr.find((w) => {
+      if (w.intent !== "NEW" || !w.new_sku_id) return false;
+      const skus = ((w.stock_match || {}).new_stock) || [];
+      const found = skus.find((x) => x.id === w.new_sku_id);
+      return Boolean(found && found.is_expired_new);
+    });
+    if (expiredPick) {
+      if (!confirm(`Warning: Wheel ${expiredPick.pos} has an EXPIRED (>5 yrs DOT) brand-new tyre batch selected. Proceed anyway?`)) {
+        return;
+      }
     }
 
     state.billSubmitting = true;
@@ -1392,7 +1472,7 @@
 
       renderInventorySubView();
     } catch (_) {
-      $("newStockBody").innerHTML = '<tr><td colspan="7">Could not load inventory.</td></tr>';
+      $("newStockBody").innerHTML = '<tr><td colspan="8">Could not load inventory.</td></tr>';
     } finally {
       setAreaLoading("invLoadingOverlay", false);
     }
@@ -1409,20 +1489,31 @@
       $("newStockBody").innerHTML = rows.length
         ? rows.map((r) => {
             const low = Number(r.qty_in_stock) <= Number(r.min_stock_alert || 2);
+            const pCls = agingPillClass(r.aging_tier);
+            const dotLabel = agingShortLabel(r);
+            const sugPrice = Number(r.suggested_price_inr || 0);
+            const curSell = Number(r.selling_price_inr || 0);
+            const showSug = !r.is_expired_new && Number(r.suggested_discount_pct || 0) > 0 && sugPrice > 0 && sugPrice < curSell;
+            const sugHtml = r.is_expired_new
+              ? `<div style="font-size:0.7rem;color:#fca5a5;">Do not sell</div>`
+              : (showSug
+                ? `<div style="margin-top:3px;"><button class="btn btn-xs btn-amber" data-apply-id="${r.id}" data-apply-price="${sugPrice}">Use ${fmtINR(sugPrice)}</button></div>`
+                : "");
             return `<tr>
               <td><strong>${esc(r.sku_code)}</strong></td>
               <td>${esc(r.size)}</td>
               <td>${esc(r.brand)} ${esc(r.model || "")}</td>
+              <td><span class="pill ${pCls}" title="${esc(r.aging_badge || "")}">${esc(dotLabel)}</span></td>
               <td class="num"><span class="pill ${low ? "bad" : "ok"}">${r.qty_in_stock}</span></td>
               <td class="num">${fmtINR(r.dealer_cost_inr)}</td>
-              <td class="num"><strong>${fmtINR(r.selling_price_inr)}</strong></td>
+              <td class="num"><strong>${fmtINR(curSell)}</strong>${sugHtml}</td>
               <td>
                 <button class="btn btn-sm" data-adj-id="${r.id}" data-delta="1">+1</button>
                 <button class="btn btn-sm" data-adj-id="${r.id}" data-delta="-1">-1</button>
               </td>
             </tr>`;
           }).join("")
-        : '<tr><td colspan="7">No brand-new tyres stocked yet. Use "+ Receive Brand-New Stock" above.</td></tr>';
+        : '<tr><td colspan="8">No brand-new tyres stocked yet. Use "+ Receive Brand-New Stock" above.</td></tr>';
 
       $("newStockBody").querySelectorAll("button[data-adj-id]").forEach((b) => {
         b.addEventListener("click", async () => {
@@ -1431,6 +1522,21 @@
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ item_id: parseInt(b.dataset.adjId, 10), qty_delta: parseInt(b.dataset.delta, 10) })
+          });
+          await loadShopInventory();
+        });
+      });
+
+      $("newStockBody").querySelectorAll("button[data-apply-id]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          await fetch("/api/inventory/new/adjust", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              item_id: parseInt(b.dataset.applyId, 10),
+              selling_price_inr: parseFloat(b.dataset.applyPrice)
+            })
           });
           await loadShopInventory();
         });
@@ -1507,7 +1613,14 @@
       const res = await fetch(`/api/inventory/match?size=${encodeURIComponent(sz)}&min_tread_pct=${encodeURIComponent(minT)}`);
       const d = await res.json();
       const newHtml = (d.new_stock || []).length
-        ? d.new_stock.map((s) => `<li><strong>[${esc(s.sku_code)}] ${esc(s.brand)} ${esc(s.model || "")}</strong> — Qty: ${s.qty_in_stock} | Counter Price: <strong>${fmtINR(s.selling_price_inr)}</strong></li>`).join("")
+        ? d.new_stock.map((s) => {
+            const ageNote = s.is_expired_new
+              ? ` | <strong style="color:#fca5a5;">${esc(s.aging_badge)}</strong>`
+              : (Number(s.suggested_discount_pct || 0) > 0
+                ? ` | <span style="color:#fde68a;">${esc(s.aging_badge)} (Sug: ${fmtINR(s.suggested_price_inr)})</span>`
+                : ` | DOT ${esc(s.dot_year)} Fresh`);
+            return `<li><strong>[${esc(s.sku_code)}] ${esc(s.brand)} ${esc(s.model || "")}</strong> — Qty: ${s.qty_in_stock} | Counter Price: <strong>${fmtINR(s.selling_price_inr)}</strong>${ageNote}</li>`;
+          }).join("")
         : "<li>No brand-new tyres in exact stock.</li>";
       const usedHtml = (d.used_stock || []).length
         ? d.used_stock.map((u) => `<li><strong>[${esc(u.stock_tag)}] ${esc(u.brand)} ${esc(u.brand_model || "")}</strong> — Grade ${esc(u.grade)} | ${u.rem_life_pct}% (${u.min_mm}mm) | DOT W${u.dot_week}/${u.dot_year} | Sell: <strong>${fmtINR(u.selling_price_inr)}</strong></li>`).join("")
@@ -1519,7 +1632,7 @@
       box.innerHTML = `
         <div class="alert success" style="margin-bottom:0;">
           <strong>Exact Stock Results for ${esc(d.canonical_size)}</strong>
-          <div style="margin-top:6px;"><u>Brand-New In Stock (${(d.new_stock || []).length}):</u><ul class="diag-list">${newHtml}</ul></div>
+          <div style="margin-top:6px;"><u>Brand-New In Stock — FIFO Order (${(d.new_stock || []).length}):</u><ul class="diag-list">${newHtml}</ul></div>
           <div style="margin-top:6px;"><u>Used Stock ≥${minT}% Tread (${(d.used_stock || []).length}):</u><ul class="diag-list">${usedHtml}</ul>${pairNote}</div>
         </div>`;
     } catch (_) {
@@ -1655,6 +1768,7 @@
   async function loadBootstrap() {
     const savedShop = localStorage.getItem("atw_shop_name");
     if (savedShop) $("shopNameInput").value = savedShop;
+    if ($("rnDotYear")) $("rnDotYear").value = String(new Date().getFullYear());
 
     try {
       const res = await fetch("/api/bootstrap");
@@ -1853,13 +1967,14 @@
         const sku = ((wh.stock_match || {}).new_stock || []).find((x) => String(x.id) === val);
         if (sku) {
           wh.new_sku_id = sku.id;
-          wh.replacement_label = `${sku.brand} ${sku.model || ""} (${sku.size})`.trim().toUpperCase();
+          wh.replacement_label = formatSkuLabel(sku);
           wh.replacement_price_inr = Number(sku.selling_price_inr || 0);
           wh.replacement_cost_inr = Number(sku.dealer_cost_inr || 0);
           $("newRepLabel").value = wh.replacement_label;
           $("newRepPrice").value = Math.round(wh.replacement_price_inr);
         }
       }
+      renderNewSkuAgingBanner(wh);
       renderBillingSummary();
     });
 
@@ -1869,7 +1984,11 @@
     });
     $("newRepPrice").addEventListener("input", () => {
       const wh = state.wheels[state.activeWheelPos];
-      if (wh) { wh.replacement_price_inr = parseFloat($("newRepPrice").value) || 0; renderBillingSummary(); }
+      if (wh) {
+        wh.replacement_price_inr = parseFloat($("newRepPrice").value) || 0;
+        renderNewSkuAgingBanner(wh);
+        renderBillingSummary();
+      }
     });
     $("usedMinTreadFilter").addEventListener("change", () => {
       const wh = state.wheels[state.activeWheelPos];
@@ -1938,9 +2057,14 @@
       const size = $("rnSize").value.trim().toUpperCase();
       const brand = $("rnBrand").value.trim().toUpperCase();
       if (!size || !brand) { alert("Size and Brand are required."); return; }
+      const rawDotYear = parseInt($("rnDotYear").value, 10);
+      const dotYear = (!isNaN(rawDotYear) && rawDotYear >= 2015) ? rawDotYear : new Date().getFullYear();
+      const rawDotWeek = parseInt($("rnDotWeek").value, 10);
+      const dotWeek = (!isNaN(rawDotWeek) && rawDotWeek >= 1 && rawDotWeek <= 52) ? rawDotWeek : null;
+
       $("btnReceiveNew").disabled = true;
       $("btnReceiveNew").innerHTML = `<span class="spinner spinner-dark"></span> Saving...`;
-      $("rnStatusMsg").innerHTML = `<span class="inline-loader"><span class="spinner"></span> Saving new tyre SKU to Supabase...</span>`;
+      $("rnStatusMsg").innerHTML = `<span class="inline-loader"><span class="spinner"></span> Saving DOT ${dotYear} batch to Supabase...</span>`;
       try {
         const res = await fetch("/api/inventory/new/receive", {
           method: "POST",
@@ -1949,6 +2073,8 @@
             size,
             brand,
             model: $("rnModel").value.trim().toUpperCase(),
+            dot_year: dotYear,
+            dot_week: dotWeek,
             qty_add: parseInt($("rnQty").value, 10) || 1,
             dealer_cost_inr: parseFloat($("rnCost").value) || 0,
             selling_price_inr: parseFloat($("rnSell").value) || 0,
@@ -1958,14 +2084,14 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Save failed");
         $("rnStatusMsg").style.color = "#86efac";
-        $("rnStatusMsg").textContent = `Saved ${data.item.sku_code} (${data.item.size} ${data.item.brand}) — Live Qty: ${data.item.qty_in_stock}`;
+        $("rnStatusMsg").textContent = `Saved ${data.item.sku_code} (${data.item.size} ${data.item.brand} • ${data.item.aging_badge}) — Live Qty: ${data.item.qty_in_stock}`;
         await loadShopInventory();
       } catch (err) {
         $("rnStatusMsg").style.color = "#fca5a5";
         $("rnStatusMsg").textContent = "Error: " + err.message;
       } finally {
         $("btnReceiveNew").disabled = false;
-        $("btnReceiveNew").textContent = "Save Stock";
+        $("btnReceiveNew").textContent = "Save DOT Batch Stock";
       }
     });
 
