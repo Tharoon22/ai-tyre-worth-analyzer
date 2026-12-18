@@ -356,3 +356,38 @@ date,size,category,daily_mrp,oem_mm,legal_mm,weight_kg,retread,rss4_inr_kg,scrap
 2026-12-17,235/75 R17.5,Commercial Truck / Bus,17000.0,13.5,1.6,32.0,Yes,275.0,41.6,AI_Verified_Web
 2026-12-17,240/40 R18,Superbike,24500.0,6.2,1.0,8.4,No,275.0,41.6,AI_Model_Estimate
 2026-12-17,245/35 R20,Luxury / Sports,40524.0,7.5,1.6,11.8,No,275.0,41.6,AI_Verified_Web
+2026-12-18,245/40 R19,Luxury / Sports,32434.0,7.8,1.6,11.5,No,275.0,41.6,AI_Verified_Web
+2026-12-18,245/45 R18,Luxury / Sports,16219.0,8.0,1.6,11.8,No,275.0,41.6,AI_Verified_Web
+2026-12-18,245/55 R19,SUV / MPV,18309.0,8.5,1.6,14.5,No,275.0,41.6,AI_Verified_Web
+2026-12-18,245/65 R17,SUV / MPV,14824.0,9.2,1.6,14.5,No,275.0,41.6,AI_Verified_Web
+2026-12-18,245/70 R16,SUV / MPV,10979.0,10.0,1.6,14.0,Yes,275.0,41.6,AI_Verified_Web
+2026-12-18,245/70 R19.5,Commercial Truck / Bus,20500.0,14.0,1.6,38.0,Yes,275.0,41.6,AI_Model_Estimate
+2026-12-18,245/75 R16,SUV / MPV,10322.0,11.0,1.6,15.2,Yes,275.0,41.6,AI_Verified_Web
+2026-12-18,255/50 R19,Luxury / Sports,21619.0,8.5,1.6,15.2,No,275.0,41.6,AI_Verified_Web
+2026-12-18,255/55 R19,SUV / MPV,20129.0,8.8,1.6,15.8,No,275.0,41.6,AI_Verified_Web
+2026-12-18,255/65 R18,SUV / MPV,11179.0,9.5,1.6,16.2,Yes,275.0,41.6,AI_Verified_Web
+2026-12-18,255/70 R16,SUV / MPV,11800.0,10.5,1.6,15.5,Yes,275.0,41.6,AI_Model_Estimate
+2026-12-18,255/70 R22.5,Commercial Truck / Bus,23000.0,14.5,1.6,48.0,Yes,275.0,41.6,AI_Model_Estimate
+2026-12-18,265/35 R20,Luxury / Sports,43269.0,7.5,1.6,12.6,No,275.0,41.6,AI_Verified_Web
+2026-12-18,265/45 R20,Luxury / Sports,42044.0,8.2,1.6,15.0,No,275.0,41.6,AI_Verified_Web
+2026-12-18,265/60 R18,SUV / MPV,19014.0,9.5,1.6,16.8,Yes,275.0,41.6,AI_Verified_Web
+2026-12-18,265/65 R17,SUV / MPV,14679.0,9.5,1.6,16.0,Yes,275.0,41.6,AI_Verified_Web
+2026-12-18,265/70 R17,SUV / MPV,19559.0,11.5,1.6,17.5,Yes,275.0,41.6,AI_Verified_Web
+2026-12-18,275/40 R19,Luxury / Sports,32309.0,7.8,1.6,13.5,No,275.0,41.6,AI_Verified_Web
+2026-12-18,275/40 R20,Luxury / Sports,37699.0,8.2,1.6,15.5,No,275.0,41.6,AI_Verified_Web
+2026-12-18,275/45 R21,Luxury / Sports,37829.0,8.5,1.6,16.8,No,275.0,41.6,AI_Verified_Web
+2026-12-18,275/70 R22.5,Commercial Truck / Bus,25500.0,15.5,1.6,54.0,Yes,275.0,41.6,AI_Model_Estimate
+2026-12-18,285/35 R22,Luxury / Sports,44000.0,8.0,1.6,17.5,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,285/40 R21,Luxury / Sports,36000.0,8.2,1.6,17.0,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,285/70 R17,SUV / MPV,19500.0,12.5,1.6,20.5,Yes,275.0,41.6,AI_Model_Estimate
+2026-12-18,28x9-15,OTR / Industrial,8900.0,17.0,2.0,26.0,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,295/30 R20,Luxury / Sports,44139.0,7.5,1.6,13.8,No,275.0,41.6,AI_Verified_Web
+2026-12-18,295/35 R21,Luxury / Sports,39954.0,8.0,1.6,16.8,No,275.0,41.6,AI_Verified_Web
+2026-12-18,295/40 R20,Luxury / Sports,42009.0,8.2,1.6,16.5,No,275.0,41.6,AI_Verified_Web
+2026-12-18,295/80 R22.5,Commercial Truck / Bus,23900.0,15.5,1.6,56.0,Yes,275.0,41.6,AI_Verified_Web
+2026-12-18,3.00-17,Motorcycle,1650.0,6.0,1.0,3.2,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,3.00-18,Motorcycle,1750.0,6.0,1.0,3.4,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,3.25-19,Motorcycle,2350.0,6.5,1.0,4.0,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,3.50-10,Scooter,1300.0,5.5,1.0,2.5,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,3.50-19,Motorcycle,2650.0,6.8,1.0,4.4,No,275.0,41.6,AI_Model_Estimate
+2026-12-18,3.75-12,Three-Wheeler,1650.0,7.0,1.6,4.8,No,275.0,41.6,AI_Model_Estimate
