@@ -47,6 +47,78 @@
     scanLoopId: null
   };
 
+  let historySeeded = false;
+  let ignorePopOnce = false;
+  let exitApprovedNextBack = false;
+
+  function seedBackGuardHistory() {
+    if (historySeeded) return;
+    historySeeded = true;
+    try {
+      window.history.replaceState({ atwTrap: 0 }, "", window.location.href);
+      window.history.pushState({ atwTrap: 1 }, "", window.location.href);
+    } catch (_) {}
+  }
+
+  function hasUnsavedWheelProgress() {
+    return Object.keys(state.wheels).length > 0 && !state.billLocked;
+  }
+
+  function openExitConfirmModal(isUnsaved) {
+    exitApprovedNextBack = false;
+    $("exitModalTitle").textContent = isUnsaved
+      ? "Unsaved Wheel Scans in Progress"
+      : "Exit TyreWorth OS?";
+    $("exitModalText").textContent = isUnsaved
+      ? "Pressing Back now will leave the screen and discard unfinalized wheel progress. Stay here, or confirm to exit."
+      : "Do you want to exit TyreWorth OS?";
+    $("exitAppModal").classList.remove("hidden");
+  }
+
+  function handleAndroidBackPress() {
+    if (ignorePopOnce) {
+      ignorePopOnce = false;
+      return;
+    }
+
+    // Re-push trap state so the OS Back button stays inside the app unless confirmed
+    ignorePopOnce = true;
+    try {
+      window.history.pushState({ atwTrap: 1 }, "", window.location.href);
+    } catch (_) {}
+
+    if (exitApprovedNextBack) {
+      exitApprovedNextBack = false;
+      ignorePopOnce = false;
+      try { window.history.go(-2); } catch (_) {}
+      return;
+    }
+
+    if (!$("exitAppModal").classList.contains("hidden")) {
+      $("exitAppModal").classList.add("hidden");
+      return;
+    }
+    if (!$("printModal").classList.contains("hidden")) {
+      $("printModal").classList.add("hidden");
+      return;
+    }
+    if (!$("nextJobModal").classList.contains("hidden")) {
+      $("nextJobModal").classList.add("hidden");
+      return;
+    }
+    if (!$("marketDateMenu").classList.contains("hidden")) {
+      $("marketDateMenu").classList.add("hidden");
+      return;
+    }
+    if (state.scanning) {
+      stopCamera();
+      $("hudMessage").textContent = "Camera stopped via Back button. Tap Start Camera or tap another wheel.";
+      return;
+    }
+
+    openExitConfirmModal(hasUnsavedWheelProgress());
+  }
+  
   const $ = (id) => document.getElementById(id);
   const fmtINR = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2391,6 +2463,29 @@
         $("btnRefresh").textContent = "Refresh";
       }
     });
+    if (!$("tab-analytics").classList.contains("hidden")) await loadAnalytics();
+      } finally {
+        $("btnRefresh").disabled = false;
+        $("btnRefresh").textContent = "Refresh";
+      }
+    });
+
+    // ---- PASTE THE NEW BLOCK HERE ----
+    $("btnStayInApp").addEventListener("click", () => {
+      exitApprovedNextBack = false;
+      $("exitAppModal").classList.add("hidden");
+    });
+
+    $("btnConfirmExitApp").addEventListener("click", () => {
+      exitApprovedNextBack = true;
+      $("exitAppModal").classList.add("hidden");
+      ignorePopOnce = false;
+      try { window.history.back(); } catch (_) {}
+    });
+
+    window.addEventListener("popstate", handleAndroidBackPress);
+    seedBackGuardHistory();
+    // ---- END OF NEW BLOCK ----
   }
 
   bindEvents();
