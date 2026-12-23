@@ -37,3 +37,9 @@ jobs:
           git add data/price_history.csv data/live_market_data.csv
           git diff --staged --quiet || git commit -m "chore: daily market sync $(date -u +'%Y-%m-%d')"
           git push
+      - name: Sync Inventory Brand-Wise MRPs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/brand_pricing_service.py
