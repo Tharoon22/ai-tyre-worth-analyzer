@@ -884,6 +884,7 @@
 
     <!-- ===================== TAB 2: UNIFIED SHOP INVENTORY ===================== -->
     <section id="tab-inventory" class="hidden">
+      <div id="smartRepriceSection"></div>
       <div class="card" id="inventoryCard">
         <div id="invLoadingOverlay" class="loading-overlay hidden">
           <div class="spinner spinner-lg"></div>
@@ -1009,6 +1010,7 @@
 
     <!-- ===================== TAB 3: LIVE MARKET FEED (DUAL-DATE COMPARISON) ===================== -->
     <section id="tab-market" class="hidden">
+      <div id="brandMarketSection"></div>
       <div class="card">
         <div id="marketLoadingOverlay" class="loading-overlay hidden">
           <div class="spinner spinner-lg"></div>
@@ -1242,7 +1244,6 @@
     </div>
   </div>
 
-  <!-- ===================== PLAIN B&W A4 PRINTABLE SHEET ===================== -->
   <!-- ===================== BACK BUTTON / EXIT CONFIRMATION MODAL ===================== -->
   <div id="exitAppModal" class="modal-backdrop hidden">
     <div class="modal-box">
@@ -1254,10 +1255,13 @@
       </div>
     </div>
   </div>
+
+  <!-- ===================== PLAIN B&W A4 PRINTABLE SHEET ===================== -->
   <div id="printSheet"></div>
 
   <script src="/static/dealer_app.js?v=3.5"></script>
-<script>
+  <script src="/static/brand_pricing_ui.js?v=1.0"></script>
+  <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("/sw.js").catch(() => {});
