@@ -782,6 +782,38 @@ def api_lock_new_stock_price(payload: PriceLockPayload):
         raise HTTPException(status_code=400, detail=str(result))
     return {"ok": True, "item": result}
 
+class RepriceApplyPayload(BaseModel):
+    item_id: int
+    selling_price_inr: float
+
+
+@app.post("/api/inventory/new/reprice")
+def api_apply_new_stock_reprice(payload: RepriceApplyPayload):
+    if payload.selling_price_inr <= 0:
+        raise HTTPException(status_code=400, detail="Selling price must be greater than 0.")
+    url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    key = os.getenv("SUPABASE_KEY", "").strip()
+    if not url or not key:
+        raise HTTPException(status_code=500, detail="Missing Supabase credentials.")
+    import requests as _req
+    r = _req.patch(
+        f"{url}/rest/v1/new_tyre_inventory?id=eq.{int(payload.item_id)}",
+        headers={
+            "apikey": key,
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json={"selling_price_inr": round(float(payload.selling_price_inr), 0)},
+        timeout=10,
+    )
+    if r.status_code not in (200, 204):
+        raise HTTPException(status_code=400, detail=f"Supabase error: {r.text[:200]}")
+    rows = r.json() if r.text else []
+    return {
+        "ok": True,
+        "item": rows[0] if isinstance(rows, list) and rows else {"id": payload.item_id, "selling_price_inr": payload.selling_price_inr},
+    }
 
 @app.post("/api/market/brands/sync")
 def api_sync_brand_prices(payload: BrandSyncPayload | None = None):
