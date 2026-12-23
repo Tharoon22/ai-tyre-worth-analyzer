@@ -2463,12 +2463,7 @@
         $("btnRefresh").textContent = "Refresh";
       }
     });
-    if (!$("tab-analytics").classList.contains("hidden")) await loadAnalytics();
-      } finally {
-        $("btnRefresh").disabled = false;
-        $("btnRefresh").textContent = "Refresh";
-      }
-    });
+  
 
     // ---- PASTE THE NEW BLOCK HERE ----
     $("btnStayInApp").addEventListener("click", () => {
