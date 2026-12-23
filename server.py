@@ -38,6 +38,29 @@ from scripts.valuation_engine import (
     verify_live_frame_with_gemini,
 )
 
+from datetime import date as _bp_date, datetime as _bp_dt, timedelta as _bp_td
+
+try:
+    from scripts.brand_pricing_service import (
+        IST as BRAND_IST,
+        compare_brand_market_prices,
+        enrich_inventory_with_repricing,
+        query_gemini_brand_mrp,
+        set_new_stock_price_lock,
+        sync_inventory_brand_prices,
+        upsert_brand_snapshot,
+    )
+except ImportError:
+    from brand_pricing_service import (
+        IST as BRAND_IST,
+        compare_brand_market_prices,
+        enrich_inventory_with_repricing,
+        query_gemini_brand_mrp,
+        set_new_stock_price_lock,
+        sync_inventory_brand_prices,
+        upsert_brand_snapshot,
+    )
+    
 app = FastAPI(title="AI Tyre Worth Analyzer — Dealer OS", version="3.2")
 
 STATIC_DIR = Path("static")
@@ -528,6 +551,7 @@ def api_list_new_inventory(size: str = "", in_stock_only: bool = False):
         1 for r in rows if int(r.get("qty_in_stock") or 0) <= int(r.get("min_stock_alert") or 2)
     )
     total_units = sum(int(r.get("qty_in_stock") or 0) for r in rows)
+    rows = enrich_inventory_with_repricing(rows)
     return {"rows": rows, "total_skus": len(rows), "total_units": total_units, "low_stock_count": low_stock}
 
 
@@ -722,3 +746,92 @@ def save_feedback(req: FeedbackRequest):
 
     _cache["ts"] = 0.0
     return {"ok": True, "message": msg}
+    
+class PriceLockPayload(BaseModel):
+    item_id: int
+    locked: bool
+
+
+class BrandSyncPayload(BaseModel):
+    max_items: int = 15
+    force: bool = False
+
+
+class BrandLookupPayload(BaseModel):
+    size: str
+    brand: str
+    model: str = ""
+
+
+def _parse_brand_iso_date(val: str | None, fallback: _bp_date) -> _bp_date:
+    if not val:
+        return fallback
+    try:
+        return _bp_date.fromisoformat(val.strip()[:10])
+    except ValueError:
+        return fallback
+
+
+@app.post("/api/inventory/new/lock")
+def api_lock_new_stock_price(payload: PriceLockPayload):
+    ok, result = set_new_stock_price_lock(
+        item_id=payload.item_id,
+        locked=payload.locked,
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail=str(result))
+    return {"ok": True, "item": result}
+
+
+@app.post("/api/market/brands/sync")
+def api_sync_brand_prices(payload: BrandSyncPayload | None = None):
+    cfg = payload or BrandSyncPayload()
+    res = sync_inventory_brand_prices(
+        max_items=max(1, min(int(cfg.max_items or 15), 35)),
+        force=bool(cfg.force),
+    )
+    if not res.get("ok"):
+        raise HTTPException(status_code=500, detail=res.get("error", "Brand sync failed"))
+    return res
+
+
+@app.post("/api/market/brands/lookup")
+def api_lookup_single_brand_mrp(payload: BrandLookupPayload):
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=500, detail="GEMINI_API_KEY not configured on server.")
+    qres = query_gemini_brand_mrp(
+        size=payload.size,
+        brand=payload.brand,
+        model=payload.model,
+        api_key=api_key,
+    )
+    if not qres.get("ok"):
+        raise HTTPException(status_code=404, detail=qres.get("error", "Could not verify brand MRP."))
+    ok, saved = upsert_brand_snapshot(
+        size=qres["size"],
+        brand=qres["brand"],
+        model=qres["model"],
+        daily_mrp=qres["daily_mrp"],
+        price_source=qres["price_source"],
+        source_notes=qres.get("source_notes", ""),
+    )
+    if not ok:
+        raise HTTPException(status_code=500, detail=str(saved))
+    return {"ok": True, "snapshot": saved, "model_used": qres.get("model_used")}
+
+
+@app.get("/api/market/brands/compare")
+def api_compare_brand_market(
+    date_a: str | None = None,
+    date_b: str | None = None,
+    size: str = "",
+):
+    today_ist = _bp_dt.now(BRAND_IST).date()
+    d_b = _parse_brand_iso_date(date_b, today_ist)
+    d_a = _parse_brand_iso_date(date_a, d_b - _bp_td(days=1))
+    if d_a > d_b:
+        d_a, d_b = d_b, d_a
+    data = compare_brand_market_prices(d_a, d_b, size=size)
+    data["today_ist"] = today_ist.isoformat()
+    return data
