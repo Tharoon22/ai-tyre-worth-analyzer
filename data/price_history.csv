@@ -846,3 +846,38 @@ date,size,category,daily_mrp,oem_mm,legal_mm,weight_kg,retread,rss4_inr_kg,scrap
 2027-01-01,140/70-14,Scooter,4200.0,6.2,1.0,4.5,No,290.0,43.9,AI_Verified_Web
 2027-01-01,140/70-17,Motorcycle,4100.0,6.5,1.0,5.4,No,290.0,43.9,AI_Verified_Web
 2027-01-01,140/70-18,Motorcycle,4700.0,6.8,1.0,5.7,No,290.0,43.9,AI_Model_Estimate
+2027-01-02,7.50-16,Tractor,5280.0,15.5,2.0,18.5,No,290.0,43.9,AI_Verified_Web
+2027-01-02,7.50-16 LT,LCV,11000.0,12.5,1.6,22.5,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,8.25 R16,Commercial Truck / Bus,16200.0,13.5,1.6,30.0,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,8.25 R20,Commercial Truck / Bus,18500.0,14.5,1.6,39.0,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,8.25-16,Commercial Truck / Bus,14500.0,13.0,1.6,28.0,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,8.25-20,Commercial Truck / Bus,16800.0,14.0,1.6,36.0,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,80/100-17,Motorcycle,1730.0,5.8,1.0,3.2,No,290.0,43.9,AI_Verified_Web
+2027-01-02,80/100-18,Motorcycle,1750.0,6.0,1.0,3.4,No,290.0,43.9,AI_Verified_Web
+2027-01-02,9.00 R20,Commercial Truck / Bus,21000.0,15.0,1.6,46.5,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,9.00-16,OTR / Industrial,10500.0,18.0,2.5,29.0,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,9.00-20,Commercial Truck / Bus,19000.0,14.5,1.6,44.0,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,9.5-24,Tractor,11200.0,25.0,3.0,34.0,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,90/100-10,Scooter,1380.0,5.5,1.0,2.6,No,290.0,43.9,AI_Verified_Web
+2027-01-02,90/100-12,Scooter,1550.0,5.8,1.0,3.0,No,290.0,43.9,AI_Model_Estimate
+2027-01-02,90/90-12,Scooter,1510.0,5.5,1.0,2.8,No,290.0,43.9,AI_Verified_Web
+2027-01-02,90/90-12 3W,Three-Wheeler,1500.0,6.5,1.6,3.6,No,290.0,43.9,AI_Model_Estimate
+2027-01-02,90/90-14,Scooter,2050.0,5.8,1.0,3.3,No,290.0,43.9,AI_Model_Estimate
+2027-01-02,90/90-17,Motorcycle,2130.0,6.0,1.0,3.6,No,290.0,43.9,AI_Verified_Web
+2027-01-02,90/90-18,Motorcycle,2250.0,6.2,1.0,3.8,No,290.0,43.9,AI_Verified_Web
+2027-01-02,90/90-19,Motorcycle,2150.0,6.5,1.0,4.1,No,290.0,43.9,AI_Verified_Web
+2027-01-02,90/90-21,Motorcycle,2950.0,7.0,1.0,4.4,No,290.0,43.9,AI_Verified_Web
+2027-01-02,145 R12 LT,LCV,3350.0,9.5,1.6,7.5,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,145/80 R12,Passenger Car,3289.0,7.5,1.6,6.2,No,290.0,43.9,AI_Verified_Web
+2027-01-02,150/60-17,Motorcycle,5850.0,6.5,1.0,5.8,No,290.0,43.9,AI_Verified_Web
+2027-01-02,150/70-17,Motorcycle,6400.0,7.5,1.0,6.4,No,290.0,43.9,AI_Model_Estimate
+2027-01-02,150/80-16,Motorcycle,6700.0,7.2,1.0,6.6,No,290.0,43.9,AI_Model_Estimate
+2027-01-02,155 R12 LT,LCV,3650.0,9.8,1.6,8.2,Yes,290.0,43.9,AI_Model_Estimate
+2027-01-02,155 R13 LT,LCV,4100.0,10.0,1.6,9.2,Yes,290.0,43.9,AI_Verified_Web
+2027-01-02,155/65 R13,Passenger Car,3880.0,7.6,1.6,6.5,No,290.0,43.9,AI_Verified_Web
+2027-01-02,155/70 R13,Passenger Car,4070.0,7.6,1.6,6.6,No,290.0,43.9,AI_Verified_Web
+2027-01-02,155/80 R12,Passenger Car,2950.0,7.5,1.6,6.4,No,290.0,43.9,AI_Verified_Web
+2027-01-02,155/80 R13,Passenger Car,4180.0,7.8,1.6,6.8,No,290.0,43.9,AI_Verified_Web
+2027-01-02,16.9-28,Tractor,23500.0,34.0,3.0,82.0,Yes,290.0,43.9,AI_Verified_Web
+2027-01-02,160/60 ZR17,Superbike,13500.0,6.0,1.0,6.0,No,290.0,43.9,AI_Verified_Web
+2027-01-02,165 R14 LT,LCV,5100.0,10.2,1.6,10.8,Yes,290.0,43.9,AI_Model_Estimate
